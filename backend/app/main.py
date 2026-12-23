@@ -1,23 +1,19 @@
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.openapi.docs import get_swagger_ui_html
-from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException
 from pathlib import Path
 import fastapi_offline
 
 from .api.status import router
+from .api.common import failure as error
 from .api.analysis import router as analysis_router
 from .api.preferences import router as preference_router
 from .api.recommend import router as recommendation_router
 from .api.trips import router as trips_router
 from .config import Settings
-
-
-def error(status: int, code: str, message: str, headers=None):
-    return JSONResponse({'error': {'code': code, 'message': message, 'field': None}},
-                        status_code=status, headers=headers)
 
 
 def create_app(settings: Settings) -> FastAPI:

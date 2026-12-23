@@ -1,7 +1,6 @@
-from zoneinfo import ZoneInfo
 from ..ai.features import Candidate
 from ..ai.prediction import compare
-from .risk_config import NIGHT_START, NIGHT_END
+from .risk import is_night
 
 MIN_ANALYZED = .8
 MAJOR_SEVERITY = 90
@@ -28,15 +27,19 @@ def candidate(route,n):
 
 
 def rank(routes,preferences,when,run=None):
+    return rank_with_candidates(routes,preferences,when,run)[0]
+
+
+def rank_with_candidates(routes,preferences,when,run=None):
     limit=preferences['max_detour_minutes']
     weights=tuple(preferences['weights'][k] for k in ('light','sidewalk','traffic','report'))
-    hour=when.astimezone(ZoneInfo('Asia/Seoul')).hour
-    night=hour>=NIGHT_START or hour<NIGHT_END
+    night=is_night(when)
     allowed=[r for r in routes if not r['blocked'] and not r['major_hazard']]
     fastest_time=min((r['duration_minutes'] for r in allowed),default=None)
     eligible=[]
     reasons={'BLOCKED':'통행금지','MAJOR_HAZARD':'확인된 중대 위험','DETOUR':'우회 시간 초과','NO_DATA':'분석 자료 부족'}
     for n,r in enumerate(routes,1):
+        r['candidate_number']=n
         r['extra_minutes']=None if fastest_time is None or r['blocked'] or r['major_hazard'] else round(r['duration_minutes']-fastest_time,6)
         r['suitability']=None
         if r['blocked']:
@@ -58,7 +61,7 @@ def rank(routes,preferences,when,run=None):
     if not eligible:
         result['method']='none'
         details=' · '.join(dict.fromkeys(r['excluded_reason'] for r in routes)) or '후보 없음'
-        return dict(**result,reason='추천 가능한 경로가 없어요. '+details)
+        return dict(**result,reason='추천 가능한 경로가 없어요. '+details),eligible
     for r,c in eligible:
         comps=[compare(c,alt,weights,night,run) for _,alt in eligible if alt!=c]
         if comps:
@@ -72,7 +75,7 @@ def rank(routes,preferences,when,run=None):
     result['recommendations']=dict(zip(('FASTEST','LOWEST_RISK','PERSONALIZED'),[t[0]['route_id'] for t in (fast,low,pick)]))
     if len(eligible)==1:
         result['reason']='통행 조건과 우회 시간, 자료 기준을 모두 충족하는 경로가 하나예요.'
-        return result
+        return result,eligible
     alt=fast if fast!=pick else max((t for t in eligible if t!=pick),key=lambda t:t[0]['suitability'])
     diff=round((pick[1].minutes-alt[1].minutes)*60)
     time='시간은 같고' if diff==0 else f"{abs(diff)}초 {'더 걸리고' if diff>0 else '덜 걸리고'}"
@@ -84,4 +87,4 @@ def rank(routes,preferences,when,run=None):
         margin=round(pick[0]['suitability']-alt[0]['suitability'],2)
         text=f'적합도가 {margin:g}점 높아요.' if margin else '적합도도 같아요.'
     result['reason']=f"{alt[0]['route_id']} 경로와 비교하면 {time} {text}"
-    return result
+    return result,eligible

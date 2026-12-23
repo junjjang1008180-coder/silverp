@@ -8,7 +8,7 @@ def compare(a,b,weights,night,run=None):
     probability=survey_probability(a,b,weights)
     use=bool(run and not run.sample and run.reason=='ready' and run.pipeline is not None and run.share>0)
     if use:
-        features=differences(a,b,night,weights,min(a.minutes,b.minutes))
+        features=differences(a,b,night,weights)
         learned=float(run.pipeline.predict_proba([features])[0,1])
         probability=(1-run.share)*probability+run.share*learned
     return dict(method='survey_and_choice' if use else 'survey',probability_a=probability,
