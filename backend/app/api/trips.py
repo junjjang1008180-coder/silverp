@@ -1,16 +1,13 @@
 from dataclasses import asdict
 from typing import Literal
 from uuid import UUID
-from zoneinfo import ZoneInfo
 
 import httpx
 from fastapi import APIRouter, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, StrictInt
 
-from .analysis import failure
-from .preferences import Token
-from ..services.recommend import candidate
-from ..services.risk_config import NIGHT_START,NIGHT_END
+from .common import Token, failure, verified_user
+from ..services.risk import is_night
 
 router=APIRouter(prefix='/api/v1',tags=['귀가 기록과 개인 평가'])
 
@@ -42,13 +39,11 @@ async def trip(request,response,token,action,data):
     key=cfg.supabase_service_role_key.get_secret_value()
     try:
         async with httpx.AsyncClient(base_url=cfg.supabase_url,timeout=10,trust_env=False) as client:
-            identity=await client.get('/auth/v1/user',headers={'apikey':cfg.supabase_anon_key.get_secret_value(),
-                                                              'Authorization':'Bearer '+token.credentials})
-            if identity.status_code in (400,401,403):
+            uid=await verified_user(request,client,token)
+            if not uid:
                 return auth
-            identity.raise_for_status()
             result=await client.post('/rest/v1/rpc/ongil_trip',headers={'apikey':key,'Authorization':'Bearer '+key},
-                                     json={'who':str(UUID(identity.json()['id'])),'action':action,'payload':data})
+                                     json={'who':uid,'action':action,'payload':data})
             if result.is_success:
                 return result.json()
             code=result.json().get('code')
@@ -63,17 +58,14 @@ async def trip(request,response,token,action,data):
     return unavailable
 
 
-def record_data(result,prefs,when,sample):
-    hour=when.astimezone(ZoneInfo('Asia/Seoul')).hour
+def record_data(result,prefs,eligible):
     choices=[]
-    for n,r in enumerate(result['routes'],1):
-        if r['excluded_reason']:
-            continue
-        info=asdict(candidate(r,n))
+    for r,c in eligible:
+        info=asdict(c)
         info['segments']=[[s['length_m'],s['risk_score'],s['coverage']] for s in r['segments']]
         choices.append(info)
-    return dict(version=prefs['version'],night=hour>=NIGHT_START or hour<NIGHT_END,
-                sample=sample,choices=choices,model_weight=result['model_weight'],model_version=result['model_version'])
+    return dict(version=prefs['version'],night=is_night(result['at']),
+                sample=result['is_sample'],choices=choices,model_weight=result['model_weight'],model_version=result['model_version'])
 
 
 @router.post('/trips/complete',summary='실제 선택한 경로로 귀가 완료')

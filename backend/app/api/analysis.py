@@ -7,6 +7,7 @@ from fastapi import APIRouter, Request, Response
 from fastapi.responses import JSONResponse
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StrictBool, StrictFloat
 
+from .common import failure
 from ..services.risk import evaluate
 from ..spatial.segments import split_route, SearchRadii
 
@@ -21,17 +22,16 @@ class Geometry(BaseModel):
     coordinates: list[tuple[StrictFloat,StrictFloat]] = Field(min_length=2,max_length=2500)
 
 
-class AnalyzeRequest(BaseModel):
-    model_config=ConfigDict(extra='forbid',json_schema_extra={'example':DEMO})
+class RouteGeometry(BaseModel):
+    model_config=ConfigDict(extra='forbid')
     route_id: str = Field(pattern=r'^[a-zA-Z0-9_-]{1,64}$')
     geometry: Geometry
+
+
+class AnalyzeRequest(RouteGeometry):
+    model_config=ConfigDict(json_schema_extra={'example':DEMO})
     is_sample: StrictBool
     at: AwareDatetime | None = None
-
-
-def failure(status,code,message):
-    return JSONResponse({'error':{'code':code,'message':message,'field':None}},status_code=status,
-                        headers={'Cache-Control':'no-store'})
 
 
 @router.post('/api/v1/analyze-route',summary='50m 구간별 환경 위험 지수 계산',

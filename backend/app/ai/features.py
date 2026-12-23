@@ -39,19 +39,18 @@ def valid_weights(weights):
     return len(weights)==4 and all(isfinite(w) and 0<=w<=1 for w in weights) and abs(sum(weights)-1)<1e-6
 
 
-def differences(a,b,night,weights,fastest):
+def differences(a,b,night,weights):
+    # 두 후보에서 같은 최단 시간을 빼도 시간 차이는 변하지 않는다.
     def raw(c):
-        return [c.meters,c.minutes,c.minutes-fastest,*c.risks,c.red_m]
+        return [c.meters,c.minutes,*c.risks,c.red_m]
     delta=[x-y for x,y in zip(raw(a),raw(b))]
     return delta + [x*int(night) for x in delta] + [x*w for w in weights for x in delta]
 
 
 def pairs(event):
     selected=next(c for c in event.candidates if c.number==event.selected)
-    fastest=min(c.minutes for c in event.candidates)
     for alt in event.candidates:
         if alt.number==selected.number:
             continue
         a,b=sorted((selected,alt),key=lambda c:c.number)
-        x=differences(a,b,event.night,event.weights,fastest)
-        yield x,int(a==selected),1/(len(event.candidates)-1)
+        yield a,b,int(a==selected),1/(len(event.candidates)-1)
