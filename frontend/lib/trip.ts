@@ -26,6 +26,20 @@ export const sidewalk: Survey = {
   prefer_sidewalk: 5,
 };
 export type Source = "demo" | "live" | "file" | "test";
+export const phoneDemo=process.env.NEXT_PUBLIC_PHONE_DEMO==='yes';
+// 공개 체험판은 입력을 외부로 전송하지 않고 A의 설문 비중만 계산한다.
+export function phonePreference(s:Survey):Preference{
+  const baseline=[.35,.30,.20,.15];
+  const scores=[((s.avoid_dark??3.5)+(s.prefer_light??3.5))/2,((s.avoid_mixed??3)+(s.prefer_sidewalk??3))/2,s.avoid_crossing??2,s.avoid_damage??1.5];
+  const sum=scores.reduce((a,b)=>a+b,0);
+  const excess=scores.map((score,i)=>Math.max(0,baseline[i]*.25+score/sum*.75-.05));
+  const total=excess.reduce((a,b)=>a+b,0);
+  const values=excess.map(v=>+(.05+.8*v/total).toFixed(6));
+  values[values.indexOf(Math.max(...values))]+=1-values.reduce((a,b)=>a+b,0);
+  const [light,sidewalk,traffic,report]=values;
+  const {max_detour_minutes=3,...answers}=s;
+  return {weights:{light,sidewalk,traffic,report},answers:answers as Preference['answers'],max_detour_minutes,origin:'survey',model_used:false};
+}
 export const client = (token: string) =>
   createOngil({
     mode: "server",
@@ -120,7 +134,7 @@ export async function compare(
   };
   const result =
     source === "demo"
-      ? await simulate(await api.preview(survey))
+      ? await simulate(phoneDemo?phonePreference(survey):await api.preview(survey))
       : await api.recommend(input);
   if (
     !result.routes.length ||

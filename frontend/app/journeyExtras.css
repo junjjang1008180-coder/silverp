@@ -1,0 +1,205 @@
+.envSections,
+.departure,
+.bookmarks {
+  color: #193b40;
+  font-size: 14px;
+  line-height: 1.6;
+  word-break: keep-all;
+  margin: 12px 0;
+}
+.envSections button,
+.bookmarks button,
+.departure button {
+  color: #066750;
+  background: #e6f4ef;
+  border-radius: 10px;
+  gap: 6px;
+  padding: 9px 10px;
+  font-size: 13px;
+  font-weight: 650;
+  min-height: 38px;
+}
+.envSections button {
+  width: 100%;
+}
+.envSections button[aria-pressed="true"],
+.bookmarks button.primary,
+.departure button[aria-pressed="true"] {
+  color: white;
+  background: #006653;
+}
+.routeScale {
+  height: 9px;
+  border-radius: 6px;
+  display: flex;
+  overflow: hidden;
+  gap: 1px;
+  margin: 12px 0;
+}
+.routeScale i {
+  flex: 1;
+}
+.sectionKey {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  font-size: 12px;
+}
+.sectionKey i {
+  width: 10px;
+  height: 10px;
+  display: inline-block;
+  border-radius: 3px;
+  margin-right: 5px;
+}
+.envSections label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+}
+.envSections select,
+.departure :is(select, input),
+.bookmarks :is(input, select) {
+  border: 1px solid #c8dbd5;
+  background: white;
+  color: #1a3940;
+  border-radius: 9px;
+  min-width: 0;
+  padding: 8px;
+  font: inherit;
+  max-width: 100%;
+  min-height: 40px;
+}
+.envSections select {
+  flex: 1;
+}
+.sheet
+  :is(.envSections, .departure, .bookmarks)
+  :is(input, button, select, summary):focus-visible {
+  outline: 3px solid #2872b9;
+  outline-offset: 2px;
+}
+.sheet :is(.envSections, .departure, .bookmarks) :is(button, summary):hover {
+  filter: brightness(0.95);
+  text-decoration: underline;
+}
+.compareBox .departure {
+  margin: 0 0 14px;
+  border: 1px solid #cfe0dc;
+  border-radius: 12px;
+  padding: 0 13px;
+  background: #f7faf9;
+}
+.compareBox .departure summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  padding: 10px 0;
+  color: #13554e;
+}
+.departure summary span {
+  flex: 1;
+}
+.departure small {
+  display: block;
+  color: #536673;
+  font-size: 13px;
+  font-weight: 500;
+}
+.departure label {
+  font-size: 13px;
+  font-weight: 650;
+  display: block;
+  margin: 9px 0;
+}
+.departure :is(input, select) {
+  display: block;
+  width: 100%;
+  margin: 5px 0;
+  font-size: 14px;
+}
+.departure > div {
+  display: flex;
+  gap: 5px;
+}
+.departure button {
+  flex: 1;
+  padding: 7px 4px;
+}
+.departure a {
+  display: inline-block;
+  margin-bottom: 12px;
+}
+.compareBox .ctxWhy {
+  border-left: 3px solid #83bcb0;
+  padding-left: 9px;
+}
+.bookmarks {
+  border-block: 1px solid #dce6e2;
+  padding: 4px 0;
+}
+.bookmarks summary {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  cursor: pointer;
+  color: #16584d;
+  font-weight: 700;
+  padding: 10px 3px;
+}
+.bookmarks summary svg:last-child {
+  margin-left: auto;
+}
+.bookmarks[open] summary svg:last-child,
+.departure[open] summary svg:last-child {
+  transform: rotate(180deg);
+}
+.bookmarks p,
+.bookmarks span {
+  font-size: 13px;
+  color: #48636a;
+  margin: 4px 0 10px;
+}
+.bookmarks span {
+  display: block;
+}
+.bookmarks div {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.bookmarks div button {
+  flex: auto;
+  padding: 7px;
+}
+.bookmarks button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.bookmarks article,
+.bookmarks form {
+  border-top: 1px solid #dce6e2;
+  padding: 10px 0;
+  overflow-wrap: anywhere;
+}
+.bookmarks b {
+  display: block;
+  margin-bottom: 7px;
+}
+.bookmarks input {
+  display: block;
+  width: 100%;
+  margin: 6px 0;
+}
+.bookmarks article {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 90px;
+}
+.sheet
+  :is(.envSections, .departure, .bookmarks)
+  :is(button, summary, select, input) {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: #00665320;
+}

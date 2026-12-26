@@ -40,7 +40,7 @@ export default function PhoneGuide({
         navigator.serviceWorker.ready,
         new Promise<never>((_, reject) => setTimeout(reject, 8000)),
       ]);
-      await worker.showNotification("온길 · 테스트 알림", {
+      await worker.showNotification("로디로드 · 테스트 알림", {
         body: "이 알림이 보이면 기기별 수신 확인표에 표시해 주세요.",
         tag: "ongil-test",
       });
@@ -65,7 +65,7 @@ export default function PhoneGuide({
         <summary>기기 알림 시험 · 워치 미확인</summary>
         <p className="note">
           아이폰은 iOS 16.4 이상에서 Safari의 공유 → 홈 화면에 추가 후
-          아이콘으로 열어주세요. 워치 없이도 화면 안내는 계속돼요.
+          아이콘으로 열어주세요. 삼성폰은 Chrome 또는 삼성 인터넷에서 열고 알림을 허용해 주세요. 워치 없이도 화면 안내는 계속돼요.
         </p>
         <button className="locate" disabled={busy || sent} onClick={test}>
           <Bell size={18} />

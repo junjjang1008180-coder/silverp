@@ -57,10 +57,10 @@ export function validPoint(p: unknown): p is Point {
     Math.abs(p[1]) <= 90
   );
 }
-export function checkRoutes(routes: InputRoute[]) {
+export function checkRoutes(routes: InputRoute[], allowSingle = false) {
   if (!Array.isArray(routes) || !routes.length)
     throw Error("연결된 도보 경로를 찾지 못했어요. 지점을 바꿔 주세요.");
-  if (routes.length === 1)
+  if (!allowSingle && routes.length === 1)
     throw Error("도보 경로가 하나뿐이라 비교할 수 없어요. 지점을 바꿔 주세요.");
   if (routes.length > 3) throw Error("경로는 2~3개만 선택해 주세요.");
   const ids = new Set<string>();

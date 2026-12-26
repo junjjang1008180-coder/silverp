@@ -1,4 +1,6 @@
 "use client";
+import { phoneDemo } from "../lib/trip";
+import { RouteContext } from "./RouteContext";
 import { useState, useEffect, useRef } from "react";
 import {
   ArrowLeft,
@@ -8,8 +10,13 @@ import {
   MapPin,
   Footprints,
 } from "lucide-react";
-import Night from "./Night";
-import PointPicker from "./PointPicker";
+import Explorer from "./Explorer";
+import { Mascot, Speech } from "./Mascot";
+import { rodi } from "../lib/rodi";
+import { WatchPage } from "./GpsGuide";
+import type { Place } from "../lib/national";
+import { initialTrip as defaultTrip } from "../lib/tripDefaults";
+import type {Pref} from './Compare';
 import SurveyPanel, { Scale } from "./SurveyPanel";
 import { Cards, SegmentMap } from "./SegmentMap";
 import Navigation from "./Navigation";
@@ -25,14 +32,13 @@ import {
 } from "../lib/trip";
 import type {
   InputRoute,
-  Point,
   Recommendation,
   Survey,
   Reason,
   Rating,
   Analysis,
 } from "../lib/api-types";
-import { walk, readRoutes, checkRoutes, meters, type Graph } from "../lib/walk";
+import { readRoutes } from "../lib/walk";
 import "./journey.css";
 
 const titles = [
@@ -54,7 +60,7 @@ const reasons = {
 };
 const modes = {
   demo: "가상 시연",
-  live: "광양읍 검색",
+  live: "전국 길찾기",
   file: "등록한 길",
   test: "연결 시험",
 };
@@ -63,7 +69,7 @@ function Stops() {
     <div className="stops">
       <div>
         <CircleDot size={19} />
-        <span>출발</span>온길 도서관
+        <span>출발</span>로디 도서관
       </div>
       <div>
         <MapPin size={20} />
@@ -82,15 +88,19 @@ function go(n: number) {
   window.location.hash = String(n);
 }
 export default function Home() {
-  const [external, setExternal] = useState(false);
+  const [watchToken, setWatchToken] = useState<string | null>();
+  const [pref,update]=useState<Pref>({priority:'sidewalk',minutes:3});
   const [step, setStep] = useState(0),
-    [source, mode] = useState<Source>("demo"),
+    [source, mode] = useState<Source>("live"),
     [survey, edit] = useState<Survey>(light);
   const [token, auth] = useState(""),
     [saved, stamp] = useState(""),
     [status, note] = useState(""),
     [consent, permit] = useState(false);
-  const [points, setPoints] = useState<(Point | null)[]>([null, null]),
+  const [points, setPoints] = useState<(Place | null)[]>([
+      defaultTrip.from,
+      defaultTrip.to,
+    ]),
     [file, setFile] = useState<File | null>(null);
   const [routes, setRoutes] = useState<InputRoute[]>([]),
     [result, setResult] = useState<Recommendation>(),
@@ -120,10 +130,9 @@ export default function Home() {
     guidance(selected).canNavigate &&
     !analysis?.blocked;
   function reset() {
-    setExternal(false);
-    setPoints([null, null]);
+    setPoints([defaultTrip.from, defaultTrip.to]);
     setFile(null);
-    mode("demo");
+    mode("live");
     setResult(undefined);
     setRoutes([]);
     permit(false);
@@ -142,6 +151,9 @@ export default function Home() {
       locked.current = false;
       wait(false);
       fail("");
+      const watch = location.hash.startsWith("#watch=");
+      setWatchToken(watch ? location.hash.slice(7) : null);
+      if (watch) return;
       const n = Number(location.hash.slice(1));
       if (!n) reset();
       if (n === 1 || n === 2) {
@@ -160,6 +172,7 @@ export default function Home() {
     const invalidate = () => {
       serial.current++;
     };
+    if(/^#[345]$/.test(location.hash))history.replaceState(null,'',location.pathname+location.search);
     sync();
     window.addEventListener("hashchange", sync);
     return () => {
@@ -234,32 +247,7 @@ export default function Home() {
   function search() {
     run(async (valid) => {
       let candidates: InputRoute[];
-      if (source === "live") {
-        const [a, b] = points;
-        if (!a || !b) throw Error("출발지와 도착지를 모두 지정해 주세요.");
-        const response = await fetch("/walk.json");
-        if (!response.ok) throw Error("광양읍 도로를 불러오지 못했어요.");
-        const graph: Graph = await response.json();
-        if (external && process.env.NEXT_PUBLIC_ROUTING_CONTACT) {
-          if (!valid()) return;
-          const endpoints = [a, b].map((p) => {
-            const closest = graph.nodes.reduce((best, n) =>
-              meters(n, p) < meters(best, p) ? n : best,
-            );
-            if (meters(closest, p) > 120)
-              throw Error("광양읍 중심부 도로 근처를 선택해 주세요.");
-            return closest;
-          });
-          const answer = await fetch("/pedestrian", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(endpoints),
-          });
-          const data = await answer.json();
-          if (!answer.ok) throw Error(data.error);
-          candidates = checkRoutes(data.routes);
-        } else candidates = walk(graph, a, b);
-      } else if (source === "file") {
+      if (source === "file") {
         if (!file || file.size > 2_000_000)
           throw Error("2MB 이하의 현장 확인 경로 파일을 선택해 주세요.");
         candidates = readRoutes(await file.text());
@@ -375,7 +363,9 @@ export default function Home() {
     step === 0
       ? "귀갓길 찾기"
       : step === 1
-        ? "지도 검색으로"
+        ? source === "demo"
+          ? "가상 경로 선택으로"
+          : "지도 검색으로"
         : step === 2
           ? sample
             ? "시연 경로 비교하기"
@@ -383,7 +373,9 @@ export default function Home() {
           : step === 3
             ? result
               ? "이 길로 안내 시작"
-              : "환경 분석과 맞춤 추천"
+              : phoneDemo
+                ? "다른 경로 찾기"
+                : "환경 분석과 맞춤 추천"
             : step === 4
               ? ended
                 ? "귀가 완료 재시도"
@@ -402,12 +394,88 @@ export default function Home() {
     else if (step === 2) search();
     else if (step === 3) {
       if (result) go(4);
+      else if (phoneDemo) go(2);
       else requestComparison();
     } else if (step === 4) arrive();
     else feedback();
   };
+  if (watchToken === undefined) return null;
+  if (watchToken !== null)
+    return <WatchPage key={watchToken} token={watchToken} />;
+  if (
+    step === 0 ||
+    (source === "live" && (step === 2 || (step === 3 && !result && !invalid)))
+  )
+    return (
+      <Explorer
+        key={step === 3 ? 'comparison':'planning'} pref={pref} update={update}
+        stops={points}
+        change={setPoints}
+        routes={step === 3 ? routes : []}
+        index={index}
+        choose={(i) => {
+          select(i);
+          inspect(undefined);
+          fail("");
+        }}
+        show={(list) => {
+          mode("live");
+          setRoutes(list);
+          select(0);
+          inspect(undefined);
+          setResult(undefined);
+          go(3);
+        }}
+        edit={() => {
+          go(2);
+          fail("");
+        }}
+        demo={() => {
+          mode("demo");
+          go(1);
+        }}
+        settings={() => {
+          mode("live");
+          go(1);
+        }}
+        busy={busy}
+        error={error}
+        extras={
+          !phoneDemo &&
+          routes.length > 0 && (
+            <>
+              {hasSaved && (
+                <label className="tick">
+                  <input
+                    type="checkbox"
+                    checked={consent}
+                    onChange={(e) => permit(e.target.checked)}
+                  />
+                  후보 수치·선택·평가 30일 보관에 동의해요. 자동 삭제는 준비
+                  중이에요.
+                </label>
+              )}
+              <button className="locate" onClick={check}>
+                선택한 길 구간 분석
+              </button>
+              {analysis && (
+                <p className="minor">
+                  환경 지수 {analysis.risk_score ?? "정보 부족"} ·{" "}
+                  {analysis.segments.length}개 구간
+                </p>
+              )}
+              {routes.length > 1 && (
+                <button className="find" onClick={requestComparison}>
+                  환경 분석과 맞춤 추천
+                </button>
+              )}
+            </>
+          )
+        }
+      />
+    );
   return (
-    <main>
+    <main className="journey">
       <header>
         {step > 0 && (
           <button
@@ -421,7 +489,7 @@ export default function Home() {
         )}
         <strong>
           <Logo size={28} strokeWidth={2.8} />
-          온길
+          로디로드
         </strong>
         <small>{sample ? "시연 데이터" : modes[source]}</small>
       </header>
@@ -430,25 +498,16 @@ export default function Home() {
           <i style={{ width: `${step * 20}%` }} />
         </div>
       )}
-      <div className={step === 0 ? "home" : "inner"}>
-        {!step && <Night />}
+      <div className="inner">
         <section>
-          <h1 aria-live="polite">{title}</h1>
+          <h1 aria-live="polite">{title}
+            {step === 5 && selected && !done && !invalid && <><Speech text={rodi.review}/><Mascot pose="arrived" /></>}
+          </h1>
           <div inert={busy}>
             {invalid ? (
               <p>새로 열면 위치와 이동 상태가 초기화돼요.</p>
             ) : (
               <>
-                {step === 0 && (
-                  <>
-                    <p>
-                      걷는 시간과 길의 환경을 비교하고
-                      <br />
-                      나에게 맞는 귀갓길을 골라보세요.
-                    </p>
-                    <Stops />
-                  </>
-                )}
                 {step === 1 && (
                   <SurveyPanel
                     survey={survey}
@@ -474,63 +533,33 @@ export default function Home() {
                 {step === 2 && (
                   <>
                     <div className="row modes">
-                      {(Object.keys(modes) as Source[]).map((s) => (
-                        <button
-                          key={s}
-                          aria-pressed={source === s}
-                          onClick={() => {
-                            mode(s);
-                            fail("");
-                            permit(false);
-                            setFile(null);
-                          }}
-                        >
-                          {modes[s]}
-                        </button>
-                      ))}
+                      {(Object.keys(modes) as Source[])
+                        .filter(
+                          (s) => !phoneDemo || s === "demo" || s === "live",
+                        )
+                        .map((s) => (
+                          <button
+                            key={s}
+                            aria-pressed={source === s}
+                            onClick={() => {
+                              mode(s);
+                              fail("");
+                              permit(false);
+                              setFile(null);
+                            }}
+                          >
+                            {modes[s]}
+                          </button>
+                        ))}
                     </div>
                     {sample ? (
                       <>
                         <p className="note">
                           {source === "demo"
                             ? "가상 도로 두 개에 내 설문을 적용해요. 실제 길 안내나 기록 저장은 하지 않아요."
-                            : "같은 가상 후보를 온길 분석 서비스에 보내요. 시연용 계정만 저장할 수 있어요."}
+                            : "같은 가상 후보를 로디로드 분석 서비스에 보내요. 시연용 계정만 저장할 수 있어요."}
                         </p>
                         <Stops />
-                      </>
-                    ) : source === "live" ? (
-                      <>
-                        <PointPicker points={points} setPoints={setPoints} />
-                        {process.env.NEXT_PUBLIC_ROUTING_CONTACT && (
-                          <>
-                            <label className="tick">
-                              <input
-                                type="checkbox"
-                                checked={external}
-                                onChange={(e) => setExternal(e.target.checked)}
-                              />
-                              가까운 두 도로 지점을 Valhalla에 보내 도보 후보와
-                              시간 조회
-                            </label>
-                            <a
-                              href={
-                                "mailto:" +
-                                process.env.NEXT_PUBLIC_ROUTING_CONTACT
-                              }
-                            >
-                              운영자 문의 ·{" "}
-                              {process.env.NEXT_PUBLIC_ROUTING_CONTACT}
-                            </a>
-                          </>
-                        )}
-                        <p className="note">
-                          광양읍 중심부의 공개 장소와 도로를 검색해요. 기본 예상
-                          시간은 가까운 도로 지점부터 분당 70m로 계산하며 현장
-                          통행 여부는 확인되지 않았어요.{" "}
-                          <a href="https://www.openstreetmap.org/copyright">
-                            © OpenStreetMap 기여자
-                          </a>
-                        </p>
                       </>
                     ) : (
                       <div className="fields">
@@ -555,7 +584,8 @@ export default function Home() {
                         </p>
                       </div>
                     )}
-                    {source !== "demo" &&
+                    {!phoneDemo &&
+                      source !== "demo" &&
                       (hasSaved ? (
                         <label className="tick">
                           <input
@@ -582,7 +612,9 @@ export default function Home() {
                         ? `${result.model_used ? "설문과 AI 학습" : result.method === "only_eligible" ? "조건 충족 경로" : "설문 기반"} · ${result.reason.replaceAll("east", "동쪽").replaceAll("west", "서쪽")}`
                         : sample
                           ? "가상 도로의 점선을 누르거나 아래에서 경로를 선택하세요."
-                          : "선택한 도로 후보를 온길에 보내 환경을 분석할 수 있어요. 위치 추적 원본은 전송하지 않아요."}
+                          : phoneDemo
+                            ? "거리와 시간을 비교해 보세요."
+                            : "선택한 도로 후보를 로디로드에 보내 환경을 분석할 수 있어요. 위치 추적 원본은 전송하지 않아요."}
                     </p>
                     <SegmentMap
                       key={`${index}-${analysis?.route_id ?? ""}`}
@@ -608,7 +640,13 @@ export default function Home() {
                         fail("");
                       }}
                     />
-                    {!result && source !== "demo" && (
+                    {source === "live" &&
+                      routes[index].route_id.startsWith("walk_") && (
+                        <RouteContext
+                          line={routes[index].geometry.coordinates}
+                        />
+                      )}
+                    {!phoneDemo && !result && source !== "demo" && (
                       <button className="locate" onClick={check}>
                         선택한 길 구간 분석
                       </button>

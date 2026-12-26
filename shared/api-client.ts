@@ -16,7 +16,7 @@ export function createOngil(config:Config){
     const base=new URL(config.origin)
     if(base.username || base.password || base.pathname!=='/' || base.search || base.hash ||
       !(base.protocol==='https:' || (base.protocol==='http:' && ['localhost','127.0.0.1'].includes(base.hostname))))
-      throw new Error('온길 주소 설정을 확인해 주세요.')
+      throw new Error('로디로드 주소 설정을 확인해 주세요.')
     const token=auth==='none'?null:await config.getToken?.()
     if(!token && auth==='required') throw new OngilError(401,'AUTH_REQUIRED','먼저 로그인해 주세요.')
     const headers:Record<string,string>={}

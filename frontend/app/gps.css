@@ -1,0 +1,147 @@
+.gpsPanel {
+  margin: 15px 0 10px;
+  color: #213d46;
+}
+.gpsPanel p {
+  font-size: 13px;
+  line-height: 1.65;
+  margin: 6px 0;
+  color: #516774;
+}
+.gpsPanel summary {
+  font-size: 14px;
+  cursor: pointer;
+  padding: 12px 0 5px;
+  font-weight: 650;
+}
+.sheet .gpsRetry, .watchDial .gpsRetry {
+  width: 100%; min-height: 54px; margin: 0 0 10px;
+  color: white; background: #006c60; border: none; border-radius: 14px;
+  font-size: 18px; font-weight: 700; cursor: pointer;
+}
+.guideButtons {
+  display: flex;
+  gap: 7px;
+}
+.guideButtons button,
+.gpsPanel .sharePath {
+  background: #007d68;
+  color: #fff;
+  flex: 1;
+  height: 46px;
+  font-size: 14px;
+  gap: 5px;
+  border-radius: 11px;
+  padding: 0 5px;
+}
+.gpsRetry + .guideButtons button,
+.guideButtons button + button,
+.gpsPanel .sharePath {
+  background: #e7f5f0;
+  color: #066956;
+}
+.gpsPanel .sharePath {
+  width: 100%;
+}
+.gpsPanel .openPhone {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  text-decoration: underline;
+  margin-bottom: 10px;
+}
+.turnCue {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  background: #133946;
+  color: white;
+  padding: 14px 17px;
+  border-radius: 14px;
+  margin-bottom: 12px;
+}
+.turnCue svg,
+.watchWait svg {
+  color: #7ef3cd;
+  width: 42px;
+  height: 42px;
+}
+.turnCue.caution svg {
+  color: #ffbb73;
+}
+.turnCue span {
+  font-size: 14px;
+  display: block;
+  margin-top: 3px;
+  color: #d7ecea;
+}
+.turnCue b {
+  font-size: 20px;
+}
+.watchView {
+  position: fixed;
+  inset: 0;
+  background: #031013;
+  color: white;
+  display: grid;
+  place-items: center;
+  z-index: 5000;
+  overflow: auto;
+  isolation: isolate;
+  container-type: size;
+}
+.watchDial {
+  width: min(86vmin, 360px);
+  text-align: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: min(3vmin, 15px);
+  font-size: clamp(11px, 6vmin, 25px);
+  word-break: keep-all;
+}
+.watchDial .turnCue,
+.watchWait {
+  margin: 0;
+  padding: 0;
+  background: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: min(2vmin, 10px);
+}
+.watchDial svg:not(button svg) {
+  width: min(28vmin, 138px);
+  height: min(28vmin, 138px);
+}
+.watchDial .turnCue b {
+  font-size: clamp(13px, 8vmin, 36px);
+}
+.watchDial .turnCue span {
+  font-weight: 650;
+  font-size: clamp(12px, 6.5vmin, 30px);
+}
+.watchDial button {
+  border-radius: 30px;
+  background: #164139;
+  color: #99ffdd;
+  padding: 0 min(6vmin, 26px);
+  min-height: clamp(27px, 14vmin, 49px);
+  font-size: clamp(11px, 5vmin, 18px);
+  gap: 5px;
+}
+.watchDial button.leaveWatch {
+  background: none;
+  color: #fff;
+  min-height: 26px;
+}
+.liveDot {
+  background: #1468ee;
+  border: 3px solid white;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 6px #1468ee35,
+    0 2px 6px #12365a44;
+}

@@ -1,0 +1,353 @@
+.criteria,
+.compareBox,
+.journeyBox,
+.schoolTrip {
+  font-size: 14px;
+  word-break: keep-all;
+  line-height: 1.55;
+  margin: 14px 0;
+  color: #193b40;
+}
+.criteria form,
+.criteria > div,
+.picks,
+.journeyBox .row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.criteria form {
+  border: 1px solid #bad5d1;
+  padding: 5px 6px 5px 12px;
+  border-radius: 12px;
+  margin-bottom: 8px;
+}
+.criteria form:focus-within {
+  outline: 2px solid #006953;
+}
+.criteria input,
+.criteria select,
+.journeyBox select {
+  font: inherit;
+  color: inherit;
+  min-width: 0;
+  flex: 1;
+  background: white;
+  border: 0;
+}
+.criteria select,
+.journeyBox select {
+  border: 1px solid #d3dfdd;
+  padding: 8px 4px;
+  border-radius: 9px;
+  font-size: 13px;
+}
+.criteria select:first-child {
+  flex: 1.45;
+}
+.criteria button,
+.sheet .askWhy,
+.journeyBox button {
+  font-size: 13px;
+  font-weight: 700;
+  color: #006853;
+  background: #e3f4ee;
+  padding: 8px;
+  border-radius: 8px;
+  gap: 4px;
+}
+.criteria button:disabled {
+  color: #506f69;
+  background: #f2f6f5;
+}
+.sheet .schoolTrip {
+  background: #123f42;
+  color: #c4e4de;
+  border-radius: 15px;
+  width: 100%;
+  padding: 16px;
+  justify-content: space-between;
+  text-align: left;
+  font-size: 13px;
+}
+.schoolTrip b {
+  display: block;
+  color: white;
+  font-size: 16px;
+  margin-bottom: 3px;
+}
+.schoolTrip svg {
+  color: #7ef5c7;
+}
+.compareBox,
+.journeyBox {
+  border-block: 1px solid #dae6e4;
+  padding: 15px 0;
+}
+.compareBox strong {
+  font-size: 18px;
+  letter-spacing: -0.02em;
+}
+.compareBox p,
+.criteria p,
+.journeyBox p {
+  font-size: 13px;
+  color: #47626a;
+  margin: 7px 0;
+  line-height: 1.65;
+}
+.picks {
+  gap: 4px;
+  margin: 12px 0;
+}
+.sheet .picks button {
+  display: grid;
+  flex: 1;
+  padding: 9px 0;
+  gap: 2px;
+  background: #f1f5f5;
+  border-radius: 10px;
+  color: #3b575f;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.picks b {
+  font-size: 16px;
+}
+.sheet .picks button[aria-pressed="true"] {
+  background: #076855;
+  color: white;
+}
+.compareBox summary,
+.journeyBox summary {
+  cursor: pointer;
+  font-weight: 700;
+  padding: 9px 0;
+}
+.compareBox table {
+  width: 100%;
+  font-size: 12px;
+  text-align: center;
+  line-height: 2;
+}
+.sheet .askWhy {
+  width: 100%;
+  margin-top: 5px;
+}
+.journeyBox .row {
+  flex-wrap: wrap;
+  margin: 8px 0;
+}
+.journeyBox input[type="range"] {
+  width: 100%;
+  accent-color: #007356;
+}
+.journeyBox input[type="checkbox"] {
+  accent-color: #007356;
+  margin-right: 6px;
+}
+.journeyBox label {
+  display: block;
+  margin: 10px 0;
+}
+.journeyBox select {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+}
+.journeyBox .dialSample {
+  background: #12373b;
+  color: white;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  border-radius: 18px;
+  padding: 12px;
+  margin: 10px 0;
+}
+.dialSample svg {
+  color: #81f9bd;
+}
+.journeyBox .primary {
+  background: #006653;
+  color: white;
+}
+.compareBox,
+.journeyBox {
+  font-variant-numeric: tabular-nums;
+}
+.sheet :is(.criteria, .compareBox, .journeyBox) :is(button, summary):hover,
+.schoolTrip:hover {
+  filter: brightness(0.93);
+  text-decoration: underline;
+}
+.sheet :is(button, select, summary, a):focus-visible {
+  outline: 3px solid #1874ba;
+  outline-offset: 2px;
+}
+@media (max-width: 600px) {
+  .sheet .criteria input,
+  .sheet .criteria select,
+  .journeyBox select {
+    font-size: 16px;
+  }
+  .criteria input::placeholder {
+    font-size: 13px;
+  }
+  .sheet .criteria select:first-child {
+    flex: 1.6;
+  }
+}
+.learnBox {
+  margin: 16px 0;
+  padding: 14px 16px;
+  border: 1px solid #d1e3de;
+  border-radius: 14px;
+  background: #f6faf8;
+  font-size: 14px;
+  word-break: keep-all;
+  color: #173f40;
+  line-height: 1.65;
+}
+.learnBox label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
+  font-weight: 700;
+  font-size: 16px;
+  min-height: 36px;
+}
+.learnBox input {
+  order: 1;
+  appearance: none;
+  cursor: pointer;
+  background: #73858a;
+  width: 40px;
+  height: 24px;
+  border-radius: 18px;
+  display: flex;
+  align-items: center;
+  padding: 3px;
+  margin: 0;
+}
+.learnBox input:before {
+  content: "";
+  display: block;
+  background: #fff;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+}
+.learnBox input:checked {
+  background: #00755f;
+  justify-content: flex-end;
+}
+.learnBox input:focus-visible {
+  outline: 3px solid #2266a0;
+  outline-offset: 3px;
+}
+.learnBox summary {
+  cursor: pointer;
+  color: #056952;
+  font-weight: 650;
+  padding-top: 5px;
+}
+.learnBox p {
+  margin: 4px 0;
+  color: #435f66;
+  font-size: 13px;
+}
+.learnTicks {
+  display: flex;
+  gap: 4px;
+  margin: 10px 0 5px;
+}
+.learnTicks span {
+  flex: 1;
+  height: 5px;
+  background: #d3e4df;
+  border-radius: 6px;
+}
+.learnTicks span[data-full="true"] {
+  background: #00755f;
+}
+.weightList > div {
+  display: grid;
+  grid-template-columns: 92px 1fr 40px;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+}
+.weightList meter {
+  width: 100%;
+}
+.weightList b {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.compareBox .learnReason {
+  border-left: 3px solid #14866a;
+  padding: 4px 10px;
+  color: #05634e;
+  background: #eff9f6;
+}
+.lighting {
+  margin: 14px 0;
+  padding: 12px 14px;
+  background: #f6f8f7;
+  border-radius: 12px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.lampTitle,
+.lampRow {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.lampTitle {
+  padding-bottom: 8px;
+}
+.lampTitle svg {
+  color: #99600e;
+}
+.lampTitle b {
+  font-size: 15px;
+}
+.lampTitle span,
+.lampRow strong,
+.noLamp {
+  margin-left: auto;
+}
+.lampTitle span,
+.noLamp {
+  color: #4c636b;
+}
+.lampRow {
+  padding: 9px 0;
+  border-top: 1px solid #dce5e3;
+  flex-wrap: wrap;
+  gap: 3px 12px;
+}
+.lampRow strong {
+  font-size: 14px;
+  color: #006456;
+}
+.lampRow small {
+  flex-basis: 100%;
+  font-size: 12px;
+  text-align: right;
+  color: #825414;
+}
+.lighting details summary {
+  padding: 5px 0 0;
+  font-size: 13px;
+  color: #35635b;
+}
+.lighting button,
+.lighting a {
+  color: #056451;
+  text-decoration: underline;
+}

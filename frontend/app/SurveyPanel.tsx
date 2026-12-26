@@ -90,7 +90,7 @@ export default function SurveyPanel({
           ))}
         </div>
       </fieldset>
-      <details className="notice" open={logged || undefined}>
+      {phoneDemo?<p className="note">휴대폰 체험판은 로그인 없이 사용해요. 설문과 평가는 저장하지 않아요.</p>:<details className="notice" open={logged || undefined}>
         <summary>내 설문 저장·불러오기</summary>
         {logged ? (
           <>
@@ -111,7 +111,7 @@ export default function SurveyPanel({
             }}
           >
             <p className="note">
-              온길 계정이 없어도 비교할 수 있어요. 로그인은 현재 창에서만
+              로디로드 계정이 없어도 비교할 수 있어요. 로그인은 현재 창에서만
               유지돼요.
             </p>
             <label>
@@ -138,7 +138,8 @@ export default function SurveyPanel({
         <p role="status" className="note">
           {status}
         </p>
-      </details>
+      </details>}
     </>
   );
 }
+import {phoneDemo} from '../lib/trip'
