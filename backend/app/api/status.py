@@ -4,7 +4,7 @@ from fastapi import APIRouter, Request
 from pydantic import BaseModel
 from ..database.connection import database_state
 
-router = APIRouter(tags=['온길 상태 확인'])
+router = APIRouter(tags=['로디로드 상태 확인'])
 
 
 class Status(BaseModel):

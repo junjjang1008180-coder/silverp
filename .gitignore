@@ -1,4 +1,7 @@
 .env*
+.wrangler/
+node_modules/
+dist/
 !.env.example
 .venv/
 __pycache__/

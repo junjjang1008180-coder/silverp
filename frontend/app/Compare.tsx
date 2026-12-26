@@ -1,0 +1,642 @@
+import { useState, useEffect, useMemo } from "react";
+import { Sparkles, LampWallUp } from "lucide-react";
+import type { LightResult } from "../server/streetlights";
+import type { InputRoute, Point } from "../lib/api-types";
+import { meters, lineDistance } from "../lib/walk";
+import { routeCounts, type Grid } from "../lib/publicPoints";
+import type { Facility } from "../lib/national";
+import "./compare.css";
+import { personalize, threshold, type Model } from "../lib/learning";
+import { useDeparture } from "./Departure";
+import { rankContext } from "../lib/departure";
+import { rodi } from "../lib/rodi";
+
+export const labels = {
+  sidewalk: "인도 표시",
+  speed: "빠른 길",
+  help: "도움 시설",
+  light: "밝은 길",
+  security: "생활방범 CCTV",
+};
+export type Pref = { priority: keyof typeof labels; minutes: number };
+type Edges = Record<string, string[]>;
+export function tags(edges: Edges, a: Point, b: Point) {
+  return (
+    edges[
+      [a, b]
+        .map((p) => p.map((n) => n.toFixed(7)).join(","))
+        .sort()
+        .join("|")
+    ] ?? []
+  );
+}
+async function ask(payload: object) {
+  const r = await fetch("/coach", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(28500),
+  });
+  if (!r.ok) throw Error();
+  return r.json();
+}
+type Controls = { pref: Pref; update: (p: Pref) => void };
+export function Conditions({
+  pref,
+  update,
+  onFeedback,
+}: {
+  pref: Pref;
+  update: Controls["update"];
+  onFeedback: (state: "error" | "success" | "offline" | null) => void;
+}) {
+  const [text, type] = useState(""),
+    [info, note] = useState(""),
+    [busy, wait] = useState(false);
+  function clearFeedback() {
+    onFeedback(null);
+    note("");
+  }
+  async function read() {
+    wait(true);
+    clearFeedback();
+    try {
+      if (!navigator.onLine) throw new TypeError();
+      const d = await ask({ mode: "interpret", text });
+      if (d.unsupported && d.minutes == null) {
+        onFeedback("error");
+        note(
+          "아직 지원하지 않는 조건이에요. 기존 설정을 유지했어요. 우선 조건을 직접 골라 주세요.",
+        );
+        return;
+      }
+      if (
+        (!d.priority && d.minutes == null) ||
+        (d.priority != null && !Object.hasOwn(labels, d.priority)) ||
+        (d.minutes != null &&
+          (!Number.isInteger(d.minutes) || d.minutes < 0 || d.minutes > 10))
+      )
+        throw Error();
+      const next: Pref = {
+        priority: d.priority ?? pref.priority,
+        minutes: d.minutes ?? pref.minutes,
+      };
+      update(next);
+      onFeedback("success");
+      const priority = `${labels[next.priority]} 우선`;
+      const limit = next.minutes
+        ? `${next.minutes}분으로`
+        : "0분(우회 없이)으로";
+      const result =
+        d.priority == null
+          ? `우회 시간만 ${limit} 바꿨어요. 우선 조건은 직접 골라 주세요.`
+          : d.minutes == null
+            ? `${priority}으로 바꿨어요. 우회 시간은 ${next.minutes ? `최대 +${next.minutes}분` : "0분"}으로 유지했어요.`
+            : `${priority} · ${next.minutes ? `최대 +${next.minutes}분으로 바꿨어요.` : "우회하지 않도록 바꿨어요."}`;
+      note(
+        [
+          d.unsupported ? "아직 지원하지 않는 조건이에요." : "",
+          result,
+          d.capped ? "최대 10분까지 가능해서 10분으로 맞췄어요." : "",
+        ]
+          .filter(Boolean)
+          .join(" "),
+      );
+    } catch (error) {
+      if (!navigator.onLine || error instanceof TypeError || (error instanceof DOMException && error.name === "TimeoutError")) {
+        onFeedback("offline");
+        note("인터넷 연결을 확인한 뒤 다시 시도해 주세요. 기존 설정은 유지했어요.");
+        return;
+      }
+      onFeedback("error");
+      note(
+        "조건을 해석하지 못해 기존 설정을 유지했어요. 아래에서 직접 골라 주세요.",
+      );
+    } finally {
+      wait(false);
+    }
+  }
+  return (
+    <div className="criteria">
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          void read();
+        }}
+      >
+        <input
+          name="preference"
+          autoComplete="off"
+          aria-label="원하는 귀갓길"
+          maxLength={150}
+          value={text}
+          disabled={busy}
+          onChange={(e) => {
+            type(e.target.value);
+            clearFeedback();
+          }}
+          placeholder="3분 돌아가도 인도로 걷고 싶어…"
+        />
+        <button disabled={!text.trim() || busy}>
+          <Sparkles size={15} />
+          {busy ? "읽는 중…" : "AI 적용"}
+        </button>
+      </form>
+      {text && !info && <p>AI에 이 문장만 보내요. 주소나 이름은 빼 주세요.</p>}
+      {info && <p role="status">{info}</p>}
+      <div>
+        <select
+          aria-label="우선 조건"
+          disabled={busy}
+          value={pref.priority}
+          onChange={(e) => {
+            clearFeedback();
+            update({ ...pref, priority: e.target.value as Pref["priority"] });
+          }}
+        >
+          {Object.entries(labels).map(([k, v]) => (
+            <option key={k} value={k}>
+              {v} 우선
+            </option>
+          ))}
+        </select>
+        <select
+          aria-label="허용 우회 시간"
+          disabled={busy}
+          value={pref.minutes}
+          onChange={(e) => {
+            clearFeedback();
+            update({ ...pref, minutes: +e.target.value });
+          }}
+        >
+          {Array.from({ length: 11 }, (_, i) => (
+            <option key={i} value={i}>
+              {i ? `최대 +${i}분` : "우회 없이"}
+            </option>
+          ))}
+        </select>
+      </div>
+    </div>
+  );
+}
+export function useEvidence(
+  routes: InputRoute[],
+  items: Facility[],
+  grid?: Grid | null,
+) {
+  const [edges, load] = useState<Edges>({});
+  const [lighting, showLights] = useState<{
+    routes: InputRoute[];
+    results: LightResult[] | null;
+  }>();
+  const [attempt, retry] = useState(0);
+  useEffect(() => {
+    if (!routes.length) return;
+    const abort = new AbortController();
+    const timeout = setTimeout(() => abort.abort(), 15000);
+    let active = true;
+    fetch("/streetlights", {
+      method: "POST",
+      signal: abort.signal,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(
+        routes.map((r) => ({
+          line: r.geometry.coordinates,
+          distance: r.distance_m,
+        })),
+      ),
+    })
+      .then(async (response) => {
+        if (!response.ok) throw Error();
+        const results = await response.json();
+        if (!Array.isArray(results) || results.length !== routes.length)
+          throw Error();
+        if (active) showLights({ routes, results });
+      })
+      .catch(() => {
+        if (active) showLights({ routes, results: null });
+      })
+      .finally(() => clearTimeout(timeout));
+    return () => {
+      active = false;
+      clearTimeout(timeout);
+      abort.abort();
+    };
+  }, [routes, attempt]);
+  useEffect(() => {
+    fetch("/context.json")
+      .then((r) => r.json())
+      .then((d) => load(d.edges ?? {}))
+      .catch(() => {});
+  }, []);
+  const rows = useMemo(
+    () =>
+      routes.map((r, i) => {
+        const line = r.geometry.coordinates,
+          x = line.map((p) => p[0]),
+          y = line.map((p) => p[1]),
+          w = Math.min(...x) - 0.002,
+          e = Math.max(...x) + 0.002,
+          s = Math.min(...y) - 0.002,
+          n = Math.max(...y) + 0.002;
+        let sidewalk = 0,
+          completeSidewalk = true;
+        for (let j = 1; j < line.length; j++)
+          if (tags(edges, line[j - 1], line[j]).includes("sidewalk"))
+            sidewalk += meters(line[j - 1], line[j]);
+          else if (meters(line[j - 1], line[j]) > 0) completeSidewalk = false;
+        const help = items.length
+          ? items.filter(
+              ([, a, b]) =>
+                a >= w &&
+                a <= e &&
+                b >= s &&
+                b <= n &&
+                lineDistance([a, b], line) <= 100,
+            ).length
+          : null;
+        return {
+          i,
+          seconds: r.duration_minutes * 60,
+          d: Math.round(r.distance_m),
+          sidewalk: Math.round(sidewalk) || null,
+          completeSidewalk,
+          help,
+          security: grid ? routeCounts(grid, line).security : null,
+        };
+      }),
+    [routes, items, grid, edges],
+  );
+  const results = lighting?.routes === routes ? lighting.results : undefined;
+  const measured = rows.map((r, i) => ({
+    ...r,
+    lamp: results?.[i],
+    light: results?.[i].coverage === "full" ? results[i].density : null,
+  }));
+  return {
+    rows: measured,
+    edges,
+    lightError: results === null,
+    retryLights: () => {
+      showLights(undefined);
+      retry((n) => n + 1);
+    },
+  };
+}
+type Row = ReturnType<typeof useEvidence>["rows"][number];
+const density = (value: number) =>
+  value > 0 && value < 0.005 ? "0.01 미만" : value.toFixed(2);
+function Lighting({
+  rows,
+  failed,
+  retry,
+}: {
+  rows: Row[];
+  failed: boolean;
+  retry: () => void;
+}) {
+  const partial = rows.some((r) => r.lamp?.coverage === "partial");
+  return (
+    <section className="lighting" aria-label="경로별 보안등 밝기 점수">
+      <div className="lampTitle">
+        <LampWallUp size={19} aria-hidden="true" />
+        <b>보안등 밝기 점수</b>
+        <span>100m당 개수</span>
+      </div>
+      <div aria-live="polite">
+        {failed ? (
+          <p>
+            보안등 조회에 실패했어요. <button onClick={retry}>다시 조회</button>
+          </p>
+        ) : !rows[0]?.lamp ? (
+          <p>경로 양쪽 30m를 확인하고 있어요…</p>
+        ) : (
+          rows.map(
+            ({ lamp, i }) =>
+              lamp && (
+                <div className="lampRow" key={i}>
+                  <span>{i + 1}번 길</span>
+                  {lamp.coverage === "none" ? (
+                    <span className="noLamp">데이터 없음</span>
+                  ) : (
+                    <>
+                      <span>
+                        {lamp.coverage === "partial"
+                          ? "확인된 보안등"
+                          : "보안등"}{" "}
+                        {lamp.count?.toLocaleString("ko-KR")}개
+                      </span>
+                      <strong>
+                        {lamp.density === null
+                          ? "데이터 없음"
+                          : `${density(lamp.density)}개`}
+                      </strong>
+                    </>
+                  )}
+                  {lamp.coverage === "partial" && lamp.density !== null && (
+                    <small>일부 구간 데이터 없음 · 참고값</small>
+                  )}
+                </div>
+              ),
+          )
+        )}
+      </div>
+      {partial &&
+        rows.some(
+          (r) => r.lamp?.coverage === "partial" && r.lamp.density === null,
+        ) && <p>일부 구간 데이터 없음 · 전체 밝기 점수를 계산할 수 없어요.</p>}
+      <details>
+        <summary>계산 기준과 자료 범위</summary>
+        <p>
+          경로 양쪽 30m 이내에 등록된 보안등 수 ÷ 경로 길이(m) × 100이에요.
+          전체 경로에서는 같은 보안등을 한 번만 세요. 구간별 개수는 겹쳐 셀 수 있어 합계와 다를 수 있어요.
+          실제 조도나 작동 여부를 나타내지 않아요.
+        </p>
+        <p>
+          서울 중구·용산구·송파구, 부산 동구·기장군, 동해시·무주군·이천시의 제공
+          자료예요. 자료 지역의 0개는 등록된 보안등이 경로 주변에 없다는
+          뜻이에요.
+        </p>
+        {partial && (
+          <p>
+            경계에 걸친 길은 확인된 개수를 전체 경로 길이로 나눈 참고값이에요.
+            등록된 보안등이 없으면 점수를 매기지 않아요. 일부 구간만 확인된 길은
+            밝기 순위에서 제외해요.
+          </p>
+        )}
+        <p>
+          자료 범위는{" "}
+          <a href="https://sgis.kostat.go.kr" target="_blank" rel="noreferrer">
+            통계청 통계지리정보서비스(SGIS)
+          </a>{" "}
+          공공누리 제1유형 행정동 경계를{" "}
+          <a
+            href="https://github.com/vuski/admdongkor"
+            target="_blank"
+            rel="noreferrer"
+          >
+            vuski/admdongkor
+          </a>
+          가 가공한 자료(
+          <a
+            href="https://creativecommons.org/licenses/by/4.0/"
+            target="_blank"
+            rel="noreferrer"
+          >
+            CC BY 4.0
+          </a>
+          )를 시군구 단위로 합쳐 추정해요.
+        </p>
+      </details>
+    </section>
+  );
+}
+const fmt = (v: number | null, u: string) => (v === null ? "정보 없음" : v + u);
+export function time(sec: number) {
+  const s = Math.round(sec);
+  return (
+    (s >= 60 ? Math.floor(s / 60) + "분 " : "") +
+      (s % 60 ? (s % 60) + "초" : "") || "0초"
+  );
+}
+export function recommend(
+  rows: Row[],
+  pref: Pref,
+  model: Model,
+  enabled: boolean,
+  departure: ReturnType<typeof useDeparture>,
+) {
+  const sorted = [...rows].sort((a, b) => a.seconds - b.seconds),
+    fast = sorted[0];
+  const allowed = sorted.filter(
+    (r) => r.seconds - fast.seconds <= pref.minutes * 60,
+  );
+  const { night, harsh } = departure;
+  const maxLight = Math.max(...allowed.map((r) => r.light ?? -Infinity));
+  const eligible =
+    pref.priority === "light" && Number.isFinite(maxLight)
+      ? allowed.filter((r) => r.light === maxLight)
+      : allowed;
+  const common = rankContext(sorted, night, harsh);
+  const specific = rankContext(eligible, night, harsh);
+  const env = common.best,
+    {
+      pick: mine,
+      keys,
+      baseline,
+    } = personalize(eligible, pref.priority, model, enabled, specific.score),
+    delta = Math.round(mine.seconds) - Math.round(fast.seconds);
+  const priority = pref.priority;
+  const reason =
+    rows.length === 1
+      ? "찾을 수 있는 도보 경로가 하나예요."
+      : allowed.length === 1
+        ? "허용 시간 안에 갈 수 있는 유일한 길이에요."
+        : priority === "speed"
+          ? "가장 빨리 도착하는 길이에요."
+          : priority === "light" && mine.light !== null
+            ? `100m당 보안등 ${density(mine.light)}개로 가장 많아요.`
+            : priority === "sidewalk" && mine.sidewalk !== null
+              ? `인도 표시가 ${mine.sidewalk}m로 가장 길어요.`
+              : (priority === "help" || priority === "security") &&
+                  mine[priority] !== null
+                ? `${priority === "help" ? "도움 시설이" : "생활방범 CCTV가"} ${mine[priority]}곳으로 가장 많아요.`
+                : mine === fast
+                  ? `${priority === "sidewalk" ? "인도" : priority === "light" ? "보안등" : labels[priority]} 정보가 부족해 가장 빠른 길을 추천해요.`
+                  : keys.length && baseline !== mine
+                    ? "이전에 평가한 길의 선호를 반영했어요."
+                    : "시간대와 확인된 주변 정보를 반영했어요.";
+  return { fast, allowed, common, env, mine, keys, baseline, delta, reason };
+}
+export function Compare({
+  departure,
+  ranking,
+  mapControls,
+  rows,
+  pref,
+  select,
+  index,
+  samples,
+  lightError,
+  retryLights,
+  enabled,
+  model,
+}: {
+  rows: Row[];
+  pref: Pref;
+  mapControls: React.ReactNode;
+  departure: ReturnType<typeof useDeparture>;
+  ranking: ReturnType<typeof recommend>;
+  select: (i: number) => void;
+  index: number;
+  samples: number;
+  lightError: boolean;
+  retryLights: () => void;
+  enabled: boolean;
+  model: Model;
+}) {
+  const [result, set] = useState({ id: "", text: "" });
+  const { night, harsh, summary, control } = departure;
+  const { fast, common, env, mine, keys, baseline, delta } = ranking;
+  const data = {
+      mode: "explain",
+      ...pref,
+      pick: mine.i,
+      rows: rows.map((r) => [
+        Math.round(r.seconds),
+        r.d,
+        r.sidewalk,
+        r.security,
+        r.help,
+        r.light === null ? null : Number(r.light.toFixed(2)),
+      ]),
+    },
+    id = JSON.stringify([data, night, summary]);
+  async function explain() {
+    set({ id, text: "비교 중…" });
+    try {
+      const { focus } = await ask(data);
+      // The model can select a trade-off, never supply figures or prose.
+      const say = rodi.explain;
+      const key = pref.priority;
+      const cameras = mine !== fast && fast.security != null && mine.security != null
+        ? say.cameras(fast.security, mine.security) : '';
+      const metric = key === 'speed' ? say.speed(time(mine.seconds))
+        : key === 'light' ? (mine.light == null ? null : say.light(density(mine.light)))
+        : key === 'security' && cameras ? cameras
+        : mine[key] == null ? null : say[key](mine[key]);
+      const reason = rows.length === 1 ? rodi.only : ranking.allowed.length === 1 ? rodi.limit
+        : metric ? say.choice(mine.i + 1, metric) : mine === fast ? rodi.missing : rodi.context;
+      const detail = focus === 'help' && key !== 'help' && mine.help != null && fast.help != null && mine.help < fast.help
+        ? say.compare(labels.help, `${fast.help}곳`, `${mine.help}곳`)
+        : delta > 0 ? say.extra(time(delta)) : key !== 'speed' && mine === fast && metric && ranking.allowed.length > 1 ? rodi.fastest : '';
+      set({ id, text: [reason, key !== 'security' ? cameras : '', detail].filter(Boolean).join(' ') });
+    } catch {
+      set({ id, text: "AI 연결이 어려워요. 위의 수치로 직접 비교해 주세요." });
+    }
+  }
+  const topShowsReason = mine.i === index;
+  const missing = [
+    !common.light && !(pref.priority === "light" && lightError) && "보안등",
+    !common.sidewalk && "인도",
+  ].filter(Boolean);
+  return (
+    <section className="compareBox">
+      {control}
+      <details className="recommendDetails">
+        <summary>추천 기준 자세히 보기</summary>
+        <strong>
+          {rows.length === 1
+            ? "찾은 길은 하나예요"
+            : delta > 0
+              ? `${time(delta)} 더 걸으면?`
+              : mine === fast
+                ? "내 조건도 가장 빠른 길과 같아요"
+                : "예상 시간이 같은 길이에요"}
+        </strong>
+        {!topShowsReason && <p>{ranking.reason}</p>}
+        {pref.priority === "sidewalk" &&
+          mine.sidewalk !== null &&
+          !mine.completeSidewalk && <p>인도가 일부 구간에만 표시돼 있어요.</p>}
+        {pref.priority === "light" && lightError && (
+          <p>보안등 조회에 실패해 밝기 점수를 뺐어요.</p>
+        )}
+        <p className="ctxWhy" aria-live="polite">
+          {night
+            ? "밤 · 보안등이 많고 보안등 없는 구간이 짧은 길"
+            : "낮 · 인도 표시가 긴 길"}
+          을 우선 비교해요.{" "}
+          {harsh ? "날씨 때문에 짧은 시간과 인도 표시의 비중을 높였어요. " : ""}
+          {missing.length > 0 &&
+            `${missing.join("·")} 정보가 부족해 비교에서 뺐어요.`}
+        </p>
+        {enabled && (
+          <p className="learnReason" role="status">
+            {model.count < threshold
+              ? `학습 준비 · ${model.count}/${threshold}건. 지금은 직접 고른 조건을 사용해요.`
+              : keys.length
+                ? `학습 ${model.count}건 · ${keys.map((k) => labels[k]).join("·")} 선호를 반영해 ${mine.i + 1}번 길을 추천해요. ${baseline === mine ? "기본 추천과 같아요." : `기본 추천은 ${baseline.i + 1}번 길이에요.`}`
+                : `학습 ${model.count}건 · 우회 한도와 우선 조건을 적용한 뒤 학습으로 구분할 후보가 없어요.`}
+          </p>
+        )}
+        {rows.length > 1 && (
+          <div className="picks">
+            {["가장 빠른 길", "환경 기준", "내 조건"].map((name, k) => {
+              const r = [fast, env, mine][k];
+              return (
+                <button
+                  key={name}
+                  aria-pressed={r.i === index}
+                  onClick={() => select(r.i)}
+                >
+                  {name}
+                  <b>{r.i + 1}번 길</b>
+                  {time(r.seconds)}
+                </button>
+              );
+            })}
+          </div>
+        )}
+        {mine !== fast && (
+          <p>
+            빠른 길 → 내 조건
+            <br />
+            거리 {fast.d}m → {mine.d}m · 인도 {fmt(fast.sidewalk, "m")} →{" "}
+            {fmt(mine.sidewalk, "m")}
+            <br />
+            생활방범 CCTV {fmt(fast.security, "곳")} →{" "}
+            {fmt(mine.security, "곳")} · 도움 시설 {fmt(fast.help, "곳")} →{" "}
+            {fmt(mine.help, "곳")}
+          </p>
+        )}
+        <p>
+          환경 기준은 모든 길을 비교해요. 내 조건은 우회 한도와 직접 고른 항목이
+          먼저예요. 정보가 없어도 실제로 인도가 있을 수 있어요.
+        </p>
+      </details>
+      {mapControls}
+      <details className="scores">
+        <summary>보안등 점수표와 계산 기준</summary>
+        <Lighting rows={rows} failed={lightError} retry={retryLights} />
+      </details>
+      <details>
+        <summary>대회 비교표 · 내 평가 {samples}건</summary>
+        <table>
+          <thead>
+            <tr>
+              <th>경로</th>
+              <th>거리</th>
+              <th>인도</th>
+              <th>방범</th>
+              <th>도움</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.i}>
+                <th>{r.i + 1}번</th>
+                <td>{r.d}m</td>
+                <td>{fmt(r.sidewalk, "m")}</td>
+                <td>{fmt(r.security, "곳")}</td>
+                <td>{fmt(r.help, "곳")}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <p>
+          방범은 생활방범 CCTV, 도움은 편의점·경찰·소방의 100m 내 등록
+          지점이에요. 조도·사고 자료 부족으로 안전 등급은 없어요. 이 브라우저
+          평가만 집계하며 자동 학습에 동의하고 저장한 비교 가능 평가만 학습해요.
+        </p>
+      </details>
+      <button
+        className="askWhy"
+        disabled={result.id === id && result.text === "비교 중…"}
+        onClick={explain}
+      >
+        <Sparkles size={15} /> 로디에게 추천 이유 듣기
+      </button>
+      {result.id === id && <p role="status">{result.text}</p>}
+    </section>
+  );
+}
