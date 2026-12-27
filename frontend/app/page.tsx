@@ -15,7 +15,7 @@ import { Mascot, Speech } from "./Mascot";
 import { rodi } from "../lib/rodi";
 import { WatchPage } from "./GpsGuide";
 import type { Place } from "../lib/national";
-import { initialTrip as defaultTrip } from "../lib/tripDefaults";
+import { restorePlanner, tabKey } from "../lib/planner";
 import type {Pref} from './Compare';
 import SurveyPanel, { Scale } from "./SurveyPanel";
 import { Cards, SegmentMap } from "./SegmentMap";
@@ -89,7 +89,10 @@ function go(n: number) {
 }
 export default function Home() {
   const [watchToken, setWatchToken] = useState<string | null>();
-  const [pref,update]=useState<Pref>({priority:'sidewalk',minutes:3});
+  const [plan] = useState(restorePlanner);
+  const [pref, update] = useState<Pref>(plan.pref);
+  const [drafts, write] = useState(plan.drafts);
+  const [sentence, typeSentence] = useState(plan.sentence);
   const [step, setStep] = useState(0),
     [source, mode] = useState<Source>("live"),
     [survey, edit] = useState<Survey>(light);
@@ -97,10 +100,7 @@ export default function Home() {
     [saved, stamp] = useState(""),
     [status, note] = useState(""),
     [consent, permit] = useState(false);
-  const [points, setPoints] = useState<(Place | null)[]>([
-      defaultTrip.from,
-      defaultTrip.to,
-    ]),
+  const [points, setPoints] = useState<(Place | null)[]>(plan.points),
     [file, setFile] = useState<File | null>(null);
   const [routes, setRoutes] = useState<InputRoute[]>([]),
     [result, setResult] = useState<Recommendation>(),
@@ -129,8 +129,12 @@ export default function Home() {
     !!result?.recommendations.PERSONALIZED &&
     guidance(selected).canNavigate &&
     !analysis?.blocked;
+  useEffect(() => {
+    try { sessionStorage.setItem(tabKey, JSON.stringify({points,drafts,sentence,pref})); }
+    catch { /* Storage may be unavailable; the open tab still works. */ }
+  }, [points,drafts,sentence,pref]);
   function reset() {
-    setPoints([defaultTrip.from, defaultTrip.to]);
+
     setFile(null);
     mode("live");
     setResult(undefined);
@@ -146,7 +150,7 @@ export default function Home() {
     select(0);
   }
   useEffect(() => {
-    function sync() {
+    function sync(event?: HashChangeEvent) {
       serial.current++;
       locked.current = false;
       wait(false);
@@ -155,7 +159,9 @@ export default function Home() {
       setWatchToken(watch ? location.hash.slice(7) : null);
       if (watch) return;
       const n = Number(location.hash.slice(1));
-      if (!n) reset();
+      if (n === 2 && history.state?.walkPlanner) mode('live');
+      // Returning from results keeps this tab's trip; a fresh visit starts clean.
+      if (!n && !event?.oldURL.endsWith('#3')) reset();
       if (n === 1 || n === 2) {
         setRoutes([]);
         setResult(undefined);
@@ -409,8 +415,12 @@ export default function Home() {
     return (
       <Explorer
         key={step === 3 ? 'comparison':'planning'} pref={pref} update={update}
+        drafts={drafts} write={write} sentence={sentence} typeSentence={typeSentence}
         stops={points}
-        change={setPoints}
+        change={(next) => {
+          setPoints(next);
+          if (step !== 3) setRoutes([]);
+        }}
         routes={step === 3 ? routes : []}
         index={index}
         choose={(i) => {
@@ -431,11 +441,8 @@ export default function Home() {
           fail("");
         }}
         demo={() => {
+          history.replaceState({...history.state, walkPlanner:true}, '');
           mode("demo");
-          go(1);
-        }}
-        settings={() => {
-          mode("live");
           go(1);
         }}
         busy={busy}

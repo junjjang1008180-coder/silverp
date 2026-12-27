@@ -23,7 +23,7 @@ import {
   type Cue,
 } from "../lib/bearings";
 import type { Point } from "../lib/api-types";
-import { inKorea } from "../lib/national";
+import { readFix } from "../lib/locationFix";
 import { rodi, turnHint } from "../lib/rodi";
 import "./gps.css";
 
@@ -136,15 +136,14 @@ export function usePosition(line?: Point[]) {
       }
       timer = window.setTimeout(fail, 15000);
       try {
-        const token = navigator.geolocation.watchPosition(({coords: c, timestamp}) => {
+        const token = navigator.geolocation.watchPosition(position => {
           if (generation !== id || document.hidden) return;
-          const point: Point = [c.longitude, c.latitude];
+          const pos = readFix(position);
+          if (!pos) return weak();
+          const { timestamp } = position;
+          const { point } = pos;
           const age = Math.abs(Date.now() - timestamp);
-          if (!inKorea(point) || !Number.isFinite(c.accuracy) || c.accuracy <= 0 ||
-              c.accuracy > 25 || !Number.isFinite(age) || age >= 15000) return weak();
           window.clearTimeout(timer);
-          const pos = { point, accuracy: c.accuracy,
-            heading: c.speed !== null && c.speed > 0.8 && Number.isFinite(c.heading) ? c.heading : null };
           if (!anchor.current || meters(anchor.current.point, point) > 22) {
             anchor.current = { point, time: timestamp };
             check(false);
@@ -165,8 +164,15 @@ export function usePosition(line?: Point[]) {
             setIssue("resumed");
             greeting = window.setTimeout(() => setIssue(v => v === "resumed" ? undefined : v), 1800);
           } else setIssue(v => v === "weak" ? undefined : v);
-          timer = window.setTimeout(weak, 15000 - age);
-        }, e => fail(e.code === 1), { maximumAge: 0, enableHighAccuracy: true, timeout: 15000 });
+          timer = window.setTimeout(() => {
+            if (generation !== id) return;
+            weak();
+            timer = window.setTimeout(fail, 15000);
+          }, 15000 - age);
+        }, e => {
+          if (e.code === 2) weak();
+          else fail(e.code === 1);
+        }, { maximumAge: 0, enableHighAccuracy: true, timeout: 15000 });
         if (generation === id) watch = token;
         else navigator.geolocation.clearWatch(token);
       } catch { fail(); }

@@ -18,7 +18,7 @@ function interpretWords(text: string) {
     ) && !/(무섭지|싫지|무서운 게)\s*않|안\s*무서/.test(text);
   if (avoidDark && !matches.includes("light")) matches.push("light");
   const unsupported =
-    /(?:사람들?|행인|인파|유동\s*인구|통행량|인적)(?:이|가|은|는|도)?\s*(?:많|적|붐비|드문|드물|없는)|북적이|한적한/.test(
+    /햇빛|그늘|일조량|(?:사람들?|행인|인파|유동\s*인구|통행량|인적)(?:이|가|은|는|도)?\s*(?:많|적|붐비|드문|드물|없는)|북적이|한적한/.test(
       text,
     );
   const negative =

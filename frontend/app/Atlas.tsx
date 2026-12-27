@@ -53,6 +53,9 @@ type Props = {
   sections?: Part[];
   grid?: Grid;
   fix?: Fix;
+  estimate?: Fix;
+  pin?: Point;
+  tracking: boolean;
   simulated?: boolean;
   survey: { pair: Point[]; observed: boolean }[];
   stops: (Place | null)[];
@@ -68,7 +71,8 @@ type Props = {
 export default function Atlas({
   sections,
   grid,
-  fix,
+  fix, estimate, pin,
+  tracking,
   simulated,
   survey,
   stops,
@@ -96,6 +100,11 @@ export default function Atlas({
   const fit = useCallback(() => {
     if (!view) return;
     const { map, L } = view;
+    if (estimate) {
+      map.fitBounds(L.latLng(fromGeo(estimate.point)).toBounds(estimate.accuracy * 2),
+        { paddingTopLeft:[38,77], paddingBottomRight:[62,26], animate:false, maxZoom:17 });
+      return;
+    }
     const points = routes.length
       ? routes.flatMap((r) => r.geometry.coordinates.map(fromGeo))
       : stops.flatMap((s) => (s ? [fromGeo(s.point)] : []));
@@ -107,9 +116,12 @@ export default function Atlas({
         animate: false,
       });
     else if (points.length) map.setView(points[0], 16, { animate: false });
-    else map.setView([36.1, 127.8], 7, { animate: false });
-  }, [view, routes, stops]);
-  const refit = useEffectEvent(fit);
+    else map.setView([34.974, 127.584], 15, { animate: false });
+  }, [view, routes, stops, estimate]);
+  const refit = useEffectEvent(() => {
+    if (tracking && fix && view) view.map.panTo(fromGeo(fix.point), { animate: false });
+    else fit();
+  });
   useEffect(() => {
     let map: LeafMap | undefined,
       observer: ResizeObserver | undefined,
@@ -320,6 +332,20 @@ export default function Atlas({
     };
   }, [view, sections, routes, index, stops]);
   useEffect(() => {
+    if (!view || !estimate || !pin) return;
+    const {L,map} = view;
+    const group = L.layerGroup().addTo(map);
+    L.circle(fromGeo(estimate.point), {radius:estimate.accuracy, color:'#1468ee',weight:2,
+      dashArray:'6 4',fillOpacity:.12,interactive:false}).addTo(group);
+    const marker = L.marker(fromGeo(pin), {draggable:true, autoPan:true, zIndexOffset:3500,
+      title:'추정 위치 · 끌어서 이동', icon:L.divIcon({className:'estimatePin',iconSize:[32,40],iconAnchor:[16,40],
+        html:'<svg width="32" height="40" viewBox="0 0 32 40"><path fill="#006d60" stroke="white" stroke-width="2" d="M16 38Q1 22 1 16a15 15 0 1 1 30 0Q31 22 16 38Z"/><circle cx="16" cy="16" r="6" fill="white"/></svg>'})}).addTo(group);
+    marker.on('dragend', () => { const point=toGeo(marker.getLatLng()); if(inKorea(point)) click(point); else marker.setLatLng(fromGeo(pin)); });
+    return () => { group.remove(); };
+  }, [view,estimate,pin]);
+  const centered = useRef(false);
+  useEffect(() => {
+    if (!tracking) centered.current = false;
     if (!view || !fix) return;
     const { map, L } = view,
       at = fromGeo(fix.point);
@@ -339,12 +365,15 @@ export default function Atlas({
       zIndexOffset: 3000,
       icon: L.divIcon({ className: "liveDot", iconSize: [19, 19] }),
     }).addTo(marker);
-    if (!map.getBounds().pad(-0.25).contains(at))
+    if (tracking && !centered.current) {
+      centered.current = true;
+      map.setView(at, Math.max(map.getZoom(), 17), { animate: false });
+    } else if ((tracking || simulated) && !map.getBounds().pad(-0.25).contains(at))
       map.panTo(at, { animate: false });
     return () => {
       marker.remove();
     };
-  }, [view, fix, simulated]);
+  }, [view, fix, simulated, tracking]);
   return (
     <div className="atlas">
       <div className="canvasMap" ref={box} aria-label="전국 도보 지도" />
@@ -379,9 +408,12 @@ export default function Atlas({
       </div>
       <div className="tools">
         <button
-          aria-label="현재 위치를 출발지로"
-          disabled={locating}
-          onClick={locate}
+          aria-label={tracking ? '내 위치로 지도 이동' : locating ? '현재 위치 확인 취소' : '현재 위치를 출발지로'}
+          aria-disabled={tracking && !fix}
+          onClick={() => {
+            if (!tracking || !fix) locate();
+            else if (fix) view?.map.setView(fromGeo(fix.point), 17, {animate: false});
+          }}
         >
           <LocateFixed size={21} />
         </button>
@@ -400,7 +432,7 @@ export default function Atlas({
       {failed ? (
         <div className="mapHint">일부 지도 정보를 불러오지 못했어요.</div>
       ) : (
-        active >= 0 && (
+        !estimate && active >= 0 && (
           <div className="mapHint">
             지도에서 {active ? "도착" : "출발"} 지점을 누르세요
           </div>

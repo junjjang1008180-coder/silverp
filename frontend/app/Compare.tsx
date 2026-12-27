@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { Sparkles, LampWallUp } from "lucide-react";
 import type { LightResult } from "../server/streetlights";
 import type { InputRoute, Point } from "../lib/api-types";
@@ -42,29 +42,42 @@ async function ask(payload: object) {
 }
 type Controls = { pref: Pref; update: (p: Pref) => void };
 export function Conditions({
+  text, type,
   pref,
   update,
   onFeedback,
 }: {
   pref: Pref;
   update: Controls["update"];
-  onFeedback: (state: "error" | "success" | "offline" | null) => void;
+  text: string;
+  type: (text: string) => void;
+  onFeedback: (state: "error" | "success" | "offline" | "unsupported" | null) => void;
 }) {
-  const [text, type] = useState(""),
+  const [unsupported, offer] = useState(false),
     [info, note] = useState(""),
     [busy, wait] = useState(false);
+  const active = useRef(true);
+  useEffect(() => {
+    active.current = true;
+    return () => { active.current = false; };
+  }, []);
   function clearFeedback() {
+    offer(false);
     onFeedback(null);
     note("");
   }
   async function read() {
+    if (busy) return;
+    if (!text.trim()) { note('원하는 조건을 입력하거나 아래에서 직접 골라 주세요.'); return; }
     wait(true);
     clearFeedback();
     try {
       if (!navigator.onLine) throw new TypeError();
       const d = await ask({ mode: "interpret", text });
+      if (!active.current) return;
+      offer(!!d.unsupported);
       if (d.unsupported && d.minutes == null) {
-        onFeedback("error");
+        onFeedback("unsupported");
         note(
           "아직 지원하지 않는 조건이에요. 기존 설정을 유지했어요. 우선 조건을 직접 골라 주세요.",
         );
@@ -103,6 +116,7 @@ export function Conditions({
           .join(" "),
       );
     } catch (error) {
+      if (!active.current) return;
       if (!navigator.onLine || error instanceof TypeError || (error instanceof DOMException && error.name === "TimeoutError")) {
         onFeedback("offline");
         note("인터넷 연결을 확인한 뒤 다시 시도해 주세요. 기존 설정은 유지했어요.");
@@ -137,13 +151,16 @@ export function Conditions({
           }}
           placeholder="3분 돌아가도 인도로 걷고 싶어…"
         />
-        <button disabled={!text.trim() || busy}>
+        <button disabled={busy}>
           <Sparkles size={15} />
           {busy ? "읽는 중…" : "AI 적용"}
         </button>
       </form>
       {text && !info && <p>AI에 이 문장만 보내요. 주소나 이름은 빼 주세요.</p>}
+      {busy && <p role="status">조건을 확인하고 있어요. 끝나면 다시 바꿀 수 있어요.</p>}
       {info && <p role="status">{info}</p>}
+      {unsupported && <div className="supportedChoices">{Object.entries(labels).map(([key,label]) =>
+        <button key={key} onClick={() => { clearFeedback(); update({...pref,priority:key as Pref['priority']}); note(`${label} 우선으로 바꿨어요.`); }}>{label}</button>)}</div>}
       <div>
         <select
           aria-label="우선 조건"
@@ -493,6 +510,7 @@ export function Compare({
     },
     id = JSON.stringify([data, night, summary]);
   async function explain() {
+    if (result.id === id && result.text === "비교 중…") return;
     set({ id, text: "비교 중…" });
     try {
       const { focus } = await ask(data);
@@ -631,7 +649,7 @@ export function Compare({
       </details>
       <button
         className="askWhy"
-        disabled={result.id === id && result.text === "비교 중…"}
+        aria-busy={result.id === id && result.text === "비교 중…"}
         onClick={explain}
       >
         <Sparkles size={15} /> 로디에게 추천 이유 듣기

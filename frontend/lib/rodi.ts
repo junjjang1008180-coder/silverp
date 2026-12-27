@@ -1,6 +1,10 @@
 import type { Cue } from './bearings';
 
 export const rodi = {
+  favorite: '어떤 길이 좋아?',
+  which: (name: string) => `어느 ${name}${(name.charCodeAt(name.length - 1) - 44032) % 28 === 0 ? '를' : '을'} 말하는 거야?`,
+  confirmPin: '여기가 맞아?',
+  unsupported: '아래 조건 중에서 골라 볼래?',
   resumed: '다시 이어서 갈게!',
   weak: '신호가 약해. 잠깐만!',
   reverse: '어, 반대로 가고 있어!',
