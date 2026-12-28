@@ -7,9 +7,9 @@ import { tags } from "./Compare";
 import "./journeyExtras.css";
 
 const legend = [
-  ["#007b68", "인도·보안등"],
-  ["#3977cb", "보안등만 표시"],
-  ["#cf6816", "보안등 0개"],
+  ["#007b68", "인도·조명"],
+  ["#3977cb", "조명만 표시"],
+  ["#cf6816", "조명 0개"],
   ["#727986", "둘 다 정보 없음"],
   ["#8260b0", "인도만 표시"],
 ];
@@ -39,7 +39,7 @@ export function sections(
       legend[
         n == null ? (side > 0 ? 4 : 3) : n === 0 ? 2 : side > 0 ? 0 : 1
       ][0];
-    const description = `${n == null ? "보안등 정보 없음" : `보안등 ${n}개`} · ${side > 0 ? `인도 표시 약 ${Math.max(1, Math.round(side))}m` : "인도 정보 없음"}`;
+    const description = `${n == null ? "야간 조명 정보 없음" : `조명 ${n}개`} · ${side > 0 ? `인도 표시 약 ${Math.max(1, Math.round(side))}m` : "인도 정보 없음"}`;
     return { line, color, description, range: `${i * 50}~${Math.round(end)}m` };
   });
 }
@@ -67,7 +67,7 @@ export function Environment({
       </button>
       {lights && (
         <p>
-          등록된 보안등이 없는 최장 구간 ·{" "}
+          조명이 등록되지 않은 가장 긴 구간 ·{" "}
           <b>{gap ? `약 ${gap.length}m` : "데이터 없음"}</b>
           {gap && lights.coverage === "partial" ? " (확인 구간만)" : ""}
         </p>
@@ -105,7 +105,7 @@ export function Environment({
             </p>
           )}
           <p>
-            지도에서 선을 눌러 확인해요. 30m 안의 같은 보안등이 이웃 구간에도
+            지도에서 선을 눌러 확인해요. 30m 안의 같은 조명이 이웃 구간에도
             표시될 수 있어요. 정보가 없어도 실제 시설은 있을 수 있어요. 색은
             실제 밝기나 위험 등급을 뜻하지 않아요.
           </p>

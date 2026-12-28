@@ -59,12 +59,12 @@ export function Replay({
   const count = lamps?.[fix.part];
   const lighting =
     lamps === null
-      ? "보안등 자료 조회 실패"
+      ? "야간 조명 자료 조회 실패"
       : lamps === undefined
-        ? "보안등 자료 조회 중"
+        ? "야간 조명 자료 조회 중"
         : count == null
-          ? "이 구간 보안등 자료 없음"
-          : `이 구간 보안등 ${count}개 (등록 기준)`;
+          ? "이 구간 야간 조명 자료 없음"
+          : `이 구간 조명 ${count}개 (등록 기준)`;
   useEffect(() => {
     if (active) panel.current?.scrollIntoView({ block: "nearest" });
   }, [active]);

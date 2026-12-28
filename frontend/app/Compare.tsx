@@ -314,16 +314,16 @@ function Lighting({
 }) {
   const partial = rows.some((r) => r.lamp?.coverage === "partial");
   return (
-    <section className="lighting" aria-label="경로별 보안등 밝기 점수">
+    <section className="lighting" aria-label="경로별 야간 조명 점수">
       <div className="lampTitle">
         <LampWallUp size={19} aria-hidden="true" />
-        <b>보안등 밝기 점수</b>
+        <b>야간 조명 점수</b>
         <span>100m당 개수</span>
       </div>
       <div aria-live="polite">
         {failed ? (
           <p>
-            보안등 조회에 실패했어요. <button onClick={retry}>다시 조회</button>
+            야간 조명 정보를 불러오지 못했어요. <button onClick={retry}>다시 조회</button>
           </p>
         ) : !rows[0]?.lamp ? (
           <p>경로 양쪽 30m를 확인하고 있어요…</p>
@@ -339,8 +339,8 @@ function Lighting({
                     <>
                       <span>
                         {lamp.coverage === "partial"
-                          ? "확인된 보안등"
-                          : "보안등"}{" "}
+                          ? "확인된 조명"
+                          : "조명"}{" "}
                         {lamp.count?.toLocaleString("ko-KR")}개
                       </span>
                       <strong>
@@ -361,24 +361,25 @@ function Lighting({
       {partial &&
         rows.some(
           (r) => r.lamp?.coverage === "partial" && r.lamp.density === null,
-        ) && <p>일부 구간 데이터 없음 · 전체 밝기 점수를 계산할 수 없어요.</p>}
+        ) && <p>일부 구간 데이터 없음 · 전체 야간 조명 점수를 계산할 수 없어요.</p>}
       <details>
         <summary>계산 기준과 자료 범위</summary>
         <p>
-          경로 양쪽 30m 이내에 등록된 보안등 수 ÷ 경로 길이(m) × 100이에요.
-          전체 경로에서는 같은 보안등을 한 번만 세요. 구간별 개수는 겹쳐 셀 수 있어 합계와 다를 수 있어요.
-          실제 조도나 작동 여부를 나타내지 않아요.
+          야간 조명 점수는 공공데이터에 등록된 보안등 수를 기준으로 해요.
+          경로 양쪽 30m 안에 있는 조명 수를 경로 길이(m)로 나누고 100을 곱해요.
+          전체 경로에서는 같은 조명을 한 번만 세요. 구간별 개수는 겹쳐 셀 수 있어 합계와 다를 수 있어요.
+          실제 밝기나 조명이 켜져 있는지는 알 수 없어요.
         </p>
         <p>
           서울 중구·용산구·송파구, 부산 동구·기장군, 동해시·무주군·이천시의 제공
-          자료예요. 자료 지역의 0개는 등록된 보안등이 경로 주변에 없다는
+          자료예요. 자료 지역의 0개는 등록된 조명이 경로 주변에 없다는
           뜻이에요.
         </p>
         {partial && (
           <p>
             경계에 걸친 길은 확인된 개수를 전체 경로 길이로 나눈 참고값이에요.
-            등록된 보안등이 없으면 점수를 매기지 않아요. 일부 구간만 확인된 길은
-            밝기 순위에서 제외해요.
+            등록된 조명이 없으면 점수를 매기지 않아요. 일부 구간만 확인된 길은
+            야간 조명 순위에서 제외해요.
           </p>
         )}
         <p>
@@ -452,14 +453,14 @@ export function recommend(
         : priority === "speed"
           ? "가장 빨리 도착하는 길이에요."
           : priority === "light" && mine.light !== null
-            ? `100m당 보안등 ${density(mine.light)}개로 가장 많아요.`
+            ? `100m당 등록된 조명이 ${density(mine.light)}개로 가장 많아요.`
             : priority === "sidewalk" && mine.sidewalk !== null
               ? `인도 표시가 ${mine.sidewalk}m로 가장 길어요.`
               : (priority === "help" || priority === "security") &&
                   mine[priority] !== null
                 ? `${priority === "help" ? "도움 시설이" : "생활방범 CCTV가"} ${mine[priority]}곳으로 가장 많아요.`
                 : mine === fast
-                  ? `${priority === "sidewalk" ? "인도" : priority === "light" ? "보안등" : labels[priority]} 정보가 부족해 가장 빠른 길을 추천해요.`
+                  ? `${priority === "sidewalk" ? "인도" : priority === "light" ? "야간 조명" : labels[priority]} 정보가 부족해 가장 빠른 길을 추천해요.`
                   : keys.length && baseline !== mine
                     ? "이전에 평가한 길의 선호를 반영했어요."
                     : "시간대와 확인된 주변 정보를 반영했어요.";
@@ -535,7 +536,7 @@ export function Compare({
   }
   const topShowsReason = mine.i === index;
   const missing = [
-    !common.light && !(pref.priority === "light" && lightError) && "보안등",
+    !common.light && !(pref.priority === "light" && lightError) && "야간 조명",
     !common.sidewalk && "인도",
   ].filter(Boolean);
   return (
@@ -557,11 +558,11 @@ export function Compare({
           mine.sidewalk !== null &&
           !mine.completeSidewalk && <p>인도가 일부 구간에만 표시돼 있어요.</p>}
         {pref.priority === "light" && lightError && (
-          <p>보안등 조회에 실패해 밝기 점수를 뺐어요.</p>
+          <p>야간 조명 정보를 불러오지 못해 점수에 반영하지 않았어요.</p>
         )}
         <p className="ctxWhy" aria-live="polite">
           {night
-            ? "밤 · 보안등이 많고 보안등 없는 구간이 짧은 길"
+            ? "밤 · 등록된 조명이 많고 조명이 등록되지 않은 구간이 짧은 길"
             : "낮 · 인도 표시가 긴 길"}
           을 우선 비교해요.{" "}
           {harsh ? "날씨 때문에 짧은 시간과 인도 표시의 비중을 높였어요. " : ""}
@@ -614,7 +615,7 @@ export function Compare({
       </details>
       {mapControls}
       <details className="scores">
-        <summary>보안등 점수표와 계산 기준</summary>
+        <summary>야간 조명 분석표와 계산 기준</summary>
         <Lighting rows={rows} failed={lightError} retry={retryLights} />
       </details>
       <details>
