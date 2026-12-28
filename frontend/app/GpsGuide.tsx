@@ -128,7 +128,7 @@ export function usePosition(line?: Point[]) {
         setIssue(denied ? "denied" : "retry");
         if (!denied) return say("위치를 확인하지 못했어요. 안내 이어가기를 눌러 주세요.");
         if (locationBlockedByPage()) return say(blockedLocationMessage);
-        say("브라우저의 사이트 설정에서 위치 권한을 허용해 주세요. 안내가 다시 시작되지 않으면 ‘안내 이어가기’를 눌러 주세요.");
+        say("주소창의 사이트 설정 → 위치 → 허용으로 바꿔 주세요. 휴대폰 설정에서도 브라우저의 위치 접근을 켜 주세요.");
         const waiting = generation;
         void navigator.permissions?.query({ name: 'geolocation' }).then(permission => {
           if (generation !== waiting || ended) return;
@@ -145,7 +145,7 @@ export function usePosition(line?: Point[]) {
         setFix(undefined);
         setCue(undefined);
         setIssue("weak");
-        say("신호가 약해요. 위치 재확인 중…");
+        say("GPS 오차가 커요. 하늘이 보이는 곳에서 잠시 기다려 주세요.");
       }
       if (locationBlockedByPage()) return fail(true);
       void keepAwake(id);
@@ -263,15 +263,16 @@ export const icons = {
   reverse: TriangleAlert,
 };
 function Turn({ cue }: { cue: Cue }) {
-  const Icon = icons[cue.kind];
+  const ahead = (cue.kind === 'left' || cue.kind === 'right') && cue.distance > 30;
+  const Icon = icons[ahead ? 'straight' : cue.kind];
   const warn = cue.kind === "off" || cue.kind === "reverse";
   return (
     <div role="status" className={"turnCue" + (warn ? " caution" : "")}>
       <Icon strokeWidth={2.6} />
       <div>
-        <b>{cue.text}</b>
+        <b>{ahead ? '직진' : cue.text}</b>
         <span>
-          {cue.kind === "off"
+          {ahead ? `약 ${cue.distance}m 후 ${cue.text}` : cue.kind === "off"
             ? `경로까지 약 ${cue.distance}m`
             : cue.kind === "reverse"
               ? "반대 방향 이동 감지"
@@ -349,19 +350,20 @@ function Recovery({ gps }: { gps: GPS }) {
   if (gps.canRetry) return <button className="gpsRetry" onClick={gps.retry}>안내 이어가기</button>;
   return gps.screenWarning ? <p role="status">화면을 켜 두세요.</p> : null;
 }
-export function GuideStart({ gps, start }: { gps: GPS; start: () => void }) {
+export function GuideStart({ gps, start, simulating }: { gps: GPS; start: () => void; simulating?: boolean }) {
   return (
-    <>
+    <div className="navigationStart">
+      {gps.cue && <Turn cue={gps.cue} />}
+      {gps.message && <p role="status">{gps.message}</p>}
       <Recovery gps={gps} />
       <div className="guideButtons">
         <button onClick={gps.tracking ? gps.stop : start}>
           {gps.tracking ? <Pause size={17} /> : <LocateFixed size={18} />}
-          {gps.tracking ? "안내 종료" : "GPS 안내 시작"}
+          {gps.tracking ? gps.canRetry ? "안내 요청 취소" : "안내 종료" : "GPS 안내 시작"}
         </button>
       </div>
-      {gps.cue && <Turn cue={gps.cue} />}
-      {gps.message && <p role="status">{gps.message}</p>}
-    </>
+      {!gps.tracking && !gps.fix && <small>{simulating ? 'GPS를 시작하면 모의 이동을 종료하고 실제 위치를 확인해요.' : '걸음에 맞춰 안내하려면 위치 접근을 허용해 주세요.'}</small>}
+    </div>
   );
 }
 export function GuideControls({ gps, line }: { gps: GPS; line: Point[] }) {

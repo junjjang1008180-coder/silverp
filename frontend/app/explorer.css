@@ -911,3 +911,88 @@ main.explorer {
   .atlas .mapHint{bottom:61px}
 }
 @container (max-height: 140px){.atlas .layers{display:none}}
+
+/* Search and navigation share one map and a scrollable sheet. */
+main.explorer {height:var(--available,100dvh)}
+.explorer :is(button,summary,select){min-height:44px;touch-action:manipulation}
+.explorer :is(button,summary,select):focus-visible {outline:3px solid #096bd3;outline-offset:2px}
+.explorer :is(.prefs,.swap,.place button,.tools button,.closePicker,.preferenceNotice button){min-width:44px;min-height:44px}
+.explorer .swap {right:6px;top:calc(50% - 22px);color:var(--green)}
+.sheet .places{padding-left:14px;background:#f7faf9;border-color:#ccdcd7}
+.sheet .place{gap:9px;height:54px}
+.fieldName{font-size:13px;color:#48605d;font-weight:700;flex:none}
+.sheet .place input::placeholder{color:#607572}
+.sheet .find,.sheet .guideButtons button{height:54px;border-radius:14px;font-size:18px;font-weight:750;box-shadow:0 4px 10px #007d6818}
+.sheet .options{margin:6px 0 16px;justify-content:space-between}
+.sheet .options button{min-height:44px;font-size:15px}
+.sheet .options button:first-child{background:#e6f6f0;border-radius:11px;padding-inline:14px}
+.sheet .moreWalk{border-top:1px solid #e1eae7;padding-block:5px;color:var(--ink)}
+.sheet .moreWalk>summary{display:flex;align-items:center;gap:9px;font-size:16px;font-weight:650;cursor:pointer;list-style:none}
+.moreWalk>summary::-webkit-details-marker{display:none}
+.moreWalk>summary small{margin-left:auto;font-size:13px;color:#006b58}
+.moreWalk>summary::after{content:'';width:8px;height:8px;border-right:2px solid #506265;border-bottom:2px solid #506265;transform:rotate(45deg);margin:-4px 6px 0 auto}
+.moreWalk>summary:has(small)::after{margin-left:0}
+.moreWalk[open]>summary::after{transform:rotate(225deg);margin-top:5px}
+.sheet .routeLead h1{margin:0;font-size:21px}
+.sheet .journeyTime{font-size:26px;font-variant-numeric:tabular-nums;margin:6px 0}
+.journeyTime span{font-weight:550;font-size:18px;color:#48605d}
+.sheet .chosenPlaces{margin-right:-60px;overflow-wrap:anywhere;font-size:15px}
+.sheet .navigationStart{position:sticky;top:-1px;z-index:2;background:white;padding:6px 0 10px}
+.navigationStart>small{display:block;color:#51666c;text-align:center;font-size:13px;line-height:1.5;margin-top:7px}
+.navigationStart p,.whyRoute p{font-size:15px;line-height:1.6;color:#364e57;margin:0 0 10px}
+.sheet .guideButtons{margin:0}
+.sheet .gpsRetry+.guideButtons button {box-shadow:none;min-height:44px;height:auto}
+.sheet .pathCard{flex-wrap:wrap;row-gap:5px}
+.explorer[data-guiding=true] .navigationStart{position:static}
+.explorer[data-guiding=true] .routeLead{min-height:72px}
+.explorer .replayPanel .primary{background:#edf3f6;color:#284454}
+.explorer .layerMenu{position:absolute;top:16px;left:16px;background:white;box-shadow:0 2px 10px #14374526;z-index:2;border-radius:24px;font-size:14px;gap:7px;color:#163e39;padding:0 16px}
+.atlas .layerMenu[aria-expanded=true]{background:#104c42;color:white}
+.atlas .layers{top:68px;left:16px}
+.atlas .tools button{min-width:44px;min-height:44px}
+.sheet .sheetBody{scroll-padding-block:75px 48px;padding-bottom:calc(64px + env(safe-area-inset-bottom))}
+.sheet .locationFallback{display:flex;flex-wrap:wrap;gap:5px}
+.sheet .locationFallback button{font-size:14px;padding:0 7px;flex:1}
+.explorer .skipMap{position:fixed;left:12px;top:-90px;background:white;z-index:10;padding:10px}
+.explorer .skipMap:focus{top:8px}
+.sheet .navigationStart small{background:transparent;padding:0;margin:8px auto 0;font-size:14px}
+.sheetBody:has(.navigationStart){scroll-padding-top:135px}
+.sheet .moreWalk>summary small,.sheet .rodiSpeech{font-size:14px}
+.sheet .alertBox,.placeChoices,.matches,.journeyBox,.moreWalk{overflow-wrap:anywhere}
+.sheet .fieldName{cursor:text}
+.sheet .journeyBox:has(>summary){border:0;border-top:1px solid #dde7e4;border-radius:0;margin:0;padding:5px 0;background:white}
+.sheet .journeyBox>summary{font-size:16px;display:flex;align-items:center;justify-content:space-between;cursor:pointer}
+.sheet .journeyBox>summary::after{content:'⌄';font-size:22px;margin-right:4px;color:#52636d}
+.sheet .journeyBox[open]>summary::after{transform:rotate(180deg)}
+.sheet .bookmarks{margin:0;border-bottom:0}
+.explorer .sheet .replayPanel .primary{color:#204d51;background:#e8f1f2}
+.explorer[data-guiding=true] .guideButtons button{background:#f0f4f5;color:#26434b;box-shadow:none}
+.explorer[data-guiding=true] .timePin{display:none}
+.explorer .mapHint{max-width:calc(100% - 96px)}
+.searchProgress{padding-top:10px;text-align:center;font-size:14px;color:#006754;overflow-wrap:anywhere}
+@container(max-width:540px){.atlas .timePin{display:none}}
+@container(max-height:345px){
+  .atlas .tools{flex-direction:row;bottom:16px}
+  .atlas .tools div{display:flex}
+  .atlas .mapHint{bottom:66px}
+}
+@media(max-width:760px){
+  .sheet .handle{height:44px;z-index:4;background:white;border-radius:20px 20px 0 0}
+  .sheet.reduced{height:44px}
+  .sheet:not(.reduced) .sheetBody{margin-top:44px;height:calc(100% - 44px);padding:0 18px calc(65px + env(safe-area-inset-bottom))}
+  .sheet:not(.reduced):has(.planningTitle){height:min(55dvh,464px)}
+  .sheet:not(.reduced):has(.pinCheck){height:min(43dvh,314px)}
+  .sheet:not(.reduced):has(.navigationStart){height:min(54dvh,445px)}
+  .sheet .planningTitle{font-size:22px}
+  .sheet .place{height:50px}
+  .sheet .places{padding-left:12px}
+  .sheet .place:first-child:after{top:36px;height:28px}
+  .sheet .place input{font-size:16px}
+  .sheet .options{margin-bottom:8px}
+  .atlas .layerMenu{top:12px;left:12px}
+  .atlas .layers{left:10px;top:64px}
+  .explorer.shortView .sheet:not(.reduced){height:calc(100% - 4px)}
+  .shortView .sheet .planningTitle{display:none}
+  .shortView .sheet .handle{height:44px}
+  .shortView .sheet .navigationStart{position:static}
+}

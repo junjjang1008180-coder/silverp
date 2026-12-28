@@ -83,7 +83,7 @@ export function Replay({
           }}
         >
           {at < 0
-            ? "경로 재생"
+            ? "모의 이동 · 경로 재생"
             : arrived
               ? "다시 재생"
               : playing

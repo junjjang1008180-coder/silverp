@@ -7,6 +7,7 @@ import {
 } from "react";
 import {
   LocateFixed,
+  Layers,
   Plus,
   Minus,
   Maximize,
@@ -89,13 +90,8 @@ export default function Atlas({
 }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const [view, set] = useState<{ L: typeof import("leaflet"); map: LeafMap }>();
-  const [layers, toggle] = useState<Layer[]>([
-    "cctv",
-    "wifi",
-    "store",
-    "police",
-    "fire_station",
-  ]);
+  const [layers, toggle] = useState<Layer[]>([]);
+  const [expanded, expand] = useState(false);
   const [failed, fail] = useState(false);
   const click = useEffectEvent(pick),
     choose = useEffectEvent(select);
@@ -112,7 +108,7 @@ export default function Atlas({
       : stops.flatMap((s) => (s ? [fromGeo(s.point)] : []));
     if (points.length > 1)
       map.fitBounds(L.latLngBounds(points), {
-        paddingTopLeft: [47, Math.min(135, map.getSize().y * 0.3)],
+        paddingTopLeft: [47, Math.min(135, map.getSize().y * 0.46)],
         paddingBottomRight: [67, 66],
         maxZoom: 17,
         animate: false,
@@ -379,7 +375,10 @@ export default function Atlas({
   return (
     <div className="atlas">
       <div className="canvasMap" ref={box} aria-label="전국 도보 지도" />
-      <div className="layers">
+      <button className="layerMenu" aria-expanded={expanded} onClick={() => expand(!expanded)}>
+        <Layers size={18}/>주변 시설{layers.length ? ` ${layers.length}` : ''}
+      </button>
+      {expanded && <div className="layers">
         {(Object.keys(icons) as Layer[]).map((k) => {
           const Icon = icons[k];
           return (
@@ -407,7 +406,7 @@ export default function Atlas({
             </button>
           );
         })}
-      </div>
+      </div>}
       <div className="tools">
         <button
           aria-label={canRetry ? 'GPS 위치 다시 확인' : tracking ? (fix ? '내 위치로 지도 이동' : 'GPS 수신 상태 보기') : locating ? '현재 위치 확인 취소' : '현재 위치를 출발지로'}

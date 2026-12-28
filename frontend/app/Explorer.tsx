@@ -20,6 +20,8 @@ import {
 } from "lucide-react";
 import {
   school,
+  schoolName,
+  nearbySpellings,
   facilityNames,
   findPlaces,
   inKorea,
@@ -162,7 +164,7 @@ export default function Explorer({
     inputs = useRef<(HTMLInputElement | null)[]>([]),
     panel = useRef<HTMLDivElement>(null);
   const query = drafts[active] ?? "";
-  const [choice,setChoice] = useState<{i:number; name:string; matches:Place[]; next:(Place|null)[]; pending:(string|null)[]}>();
+  const [choice,setChoice] = useState<{i:number; name:string; matches:Place[]; next:(Place|null)[]; pending:(string|null)[]; suggestion?:boolean}>();
   const [invalid,setInvalid] = useState(-1);
   const [estimate,setEstimate] = useState<Fix>();
   const [pinPoint,setPin] = useState<Point>();
@@ -227,6 +229,30 @@ export default function Explorer({
   }, [showing, index, parentIndex, choose]);
   const visible = showing ? routes : isExample ? example : empty;
   const gps = usePosition(route?.geometry.coordinates);
+  const navigating = gps.tracking || gps.cue?.kind === 'arrived';
+  const offRoute = gps.cue?.kind === 'off';
+  useEffect(() => {
+    if (navigating || gps.canRetry) {
+      panel.current?.scrollTo(0,0);
+      if (offRoute || gps.canRetry || !gps.tracking) {
+        const frame = requestAnimationFrame(() => collapse(false));
+        return () => cancelAnimationFrame(frame);
+      }
+    }
+  }, [navigating, gps.canRetry, gps.tracking, offRoute]);
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    const root = panel.current?.closest<HTMLElement>('.explorer');
+    if (!viewport || !root) return;
+    const resize = () => {
+      if (viewport.scale !== 1) return;
+      root.style.setProperty('--available', `${viewport.height}px`);
+      root.classList.toggle('shortView', viewport.height < 580);
+    };
+    resize();
+    viewport.addEventListener('resize', resize);
+    return () => viewport.removeEventListener('resize', resize);
+  }, []);
   const [paint, showPaint] = useState(false);
   const lamps = rows[index]?.lamp;
   const parts = useMemo(
@@ -259,6 +285,9 @@ export default function Explorer({
     changePref(next);
   }
   function startGuide() {
+    if (gps.tracking || waiting) return;
+    panel.current?.scrollTo(0,0);
+    announce('');
     // A pending one-shot fix must never replace an active navigation session.
     cancel();
     pin({ routes, i: index });
@@ -266,6 +295,8 @@ export default function Explorer({
   }
   function selectRoute(i: number) {
     if (!showing) return;
+    collapse(false);
+    panel.current?.scrollTo(0,0);
     cancel();
     pin({ routes, i });
     if (i !== index) {
@@ -394,7 +425,7 @@ export default function Explorer({
     if (busy || waiting) return;
     if (estimate) { setPin(point); return; }
     if (showing) {
-      note("경로를 수정하려면 뒤로 가기를 눌러 주세요.");
+      note("다른 지점을 고르려면 ‘경로 수정’을 눌러 주세요.");
       return;
     }
     const i = manualOrigin || locating ? 0 : active >= 0 ? active : stops[0] ? 1 : 0;
@@ -421,7 +452,7 @@ export default function Explorer({
     panel.current?.scrollTo(0,0);
     locateBusy(true);
     const token = id.current;
-    note('현재 위치를 찾고 있어요. 최대 10초 걸려요.');
+    note('출발지를 지정하려면 위치 접근을 허용해 주세요. 최대 10초 동안 확인해요.');
     cancelLocation.current = locateOnce(fix => {
       if (token !== id.current) return;
       locateBusy(false);
@@ -439,7 +470,7 @@ export default function Explorer({
       note({
         weak: '더 정확한 위치를 찾고 있어요. 최대 10초 기다려 주세요.',
         timeout: '정확한 위치를 찾지 못했어요. 출발지를 직접 선택해 주세요.',
-        denied: locationBlockedByPage() ? blockedLocationMessage : '위치 권한이 꺼져 있어요. 권한을 허용하거나 직접 선택해 주세요.',
+        denied: locationBlockedByPage() ? blockedLocationMessage : '브라우저 주소창의 사이트 설정 → 위치 → 허용으로 바꾼 뒤 다시 시도해 주세요.',
         unsupported: '이 브라우저에서 위치를 확인할 수 없어요. 출발지를 직접 선택해 주세요.',
         outside: '국내 위치만 사용할 수 있어요. 출발지를 직접 선택해 주세요.',
       }[kind]);
@@ -468,6 +499,7 @@ export default function Explorer({
     if (waiting || busy) return;
     if (estimate) { note('먼저 핀 위치를 확인하거나 취소해 주세요.'); return; }
     if (locating) { note('현재 위치를 찾고 있어요. 잠시 기다리거나 위치 확인을 취소해 주세요.'); return; }
+    if (!navigator.onLine) { panel.current?.scrollTo(0,0); return; }
     const next = pair.slice();
     const pending = text.slice();
     close();
@@ -479,6 +511,7 @@ export default function Explorer({
         return;
       }
     }
+    inputs.current.forEach(input => input?.blur());
     wait(true);
     try {
       for (const i of [0,1]) {
@@ -487,11 +520,19 @@ export default function Explorer({
         note(`${i ? '도착지' : '출발지'} ‘${name}’ 검색 중…`);
         let matches: Place[] = localSearch(name, stations);
         if (!matches.length) {
+          const suggest = () => {
+            const alternatives = nearbySpellings(name, stations);
+            if (!alternatives.length) return false;
+            setChoice({i, name, matches: alternatives, next, pending, suggestion: true});
+            note('');
+            return true;
+          };
           try { matches = await findPlaces(name, AbortSignal.timeout(9000)); }
           catch {
-            if (token === id.current) promptField(i,'장소 검색에 연결되지 않았어요. 연결을 확인하거나 지도에서 골라 주세요.');
+            if (token === id.current && !suggest()) promptField(i,'장소 검색에 연결되지 않았어요. 연결을 확인하거나 지도에서 골라 주세요.');
             return;
           }
+          if (token === id.current && !matches.length && suggest()) return;
         }
         if (token !== id.current) return;
         if (!matches.length) {
@@ -499,7 +540,8 @@ export default function Explorer({
           return;
         }
         const normalize = (s:string) => s.replace(/\s/g,'').toLowerCase();
-        const exact = matches.filter(p => normalize(p.name) === normalize(name));
+        const schools = matches.filter(p => normalize(p.name) === schoolName(name));
+        const exact = schools.length ? schools : matches.filter(p => normalize(p.name) === normalize(name));
         if (exact.length !== 1 && matches.length > 1) {
           setChoice({i, name, matches, next, pending});
           note('');
@@ -528,7 +570,7 @@ export default function Explorer({
         collapse(false);
       }
     } catch (e) {
-      if (token === id.current) note(e instanceof Error && e.name === 'Error' ? e.message : '도보 길찾기 연결을 확인한 뒤 다시 시도해 주세요.');
+      if (token === id.current) note(e instanceof Error && e.name === 'Error' && /[가-힣]/.test(e.message) ? e.message : '도보 경로를 찾지 못했어요. 연결을 확인하거나 가까운 도로로 지점을 옮겨 주세요.');
     } finally {
       if (token === id.current) wait(false);
     }
@@ -547,7 +589,8 @@ export default function Explorer({
     panel.current?.scrollTo(0, 0);
   }
   return (
-    <main className="explorer">
+    <main className="explorer" data-guiding={navigating}>
+      <button className="skipMap" onClick={() => {collapse(false);requestAnimationFrame(() => (showing ? panel.current?.querySelector<HTMLButtonElement>('.navigationStart button') : inputs.current[0])?.focus());}}>지도 건너뛰기</button>
       {picker && <PreferencePicker first={picker === 'first'} pref={pref} finish={finishPicker}/>}
       <header className="bar">
         <button
@@ -629,9 +672,17 @@ export default function Explorer({
           >
             <ChevronDown size={18} />
           </button>
-          <div className="sheetBody" ref={panel} inert={busy}>
+          <div className="sheetBody" ref={panel} inert={busy}
+            onClickCapture={event => {
+              // A second tap can land on a new action when the sheet changes.
+              if (event.detail > 1 && (event.target as Element).closest('button')) {
+                event.preventDefault();
+                event.stopPropagation();
+              }
+            }}>
+            {gps.offline && <div className="alertBox" role="alert">인터넷 연결이 끊겼어요. 연결 후 다시 시도해 주세요.</div>}
             {preferenceNotice && <div className="preferenceNotice" role="status">{preferenceNotice}<button aria-label="적용 안내 닫기" onClick={() => announce('')}><X size={16}/></button></div>}
-            {(status || error || layerError || grid === null) && (
+            {(!waiting || showing) && (status || error || layerError || grid === null) && (
               <div className="alertBox" id="plannerStatus" role="status">
                 {status || error || "시설 자료를 불러오지 못했어요."}
               </div>
@@ -641,7 +692,7 @@ export default function Explorer({
               <p>오차 약 {Math.ceil(estimate.accuracy)}m예요. 핀을 끌거나 지도를 눌러 출발지를 맞춰 주세요.</p>
               <div><button onClick={cancel}>취소</button><button onClick={() => applyOrigin({...estimate,point:pinPoint},true)}>여기서 출발</button></div>
             </section>}
-            {manualOrigin && <div className="locationFallback"><button onClick={() => requestOrigin(true)}><Search size={18}/>주소 검색</button><button onClick={() => requestOrigin(false)}><MapPin size={18}/>지도에서 선택하기</button></div>}
+            {manualOrigin && <div className="locationFallback"><button onClick={locate}>다시 시도</button><button onClick={() => requestOrigin(true)}>주소 검색</button><button onClick={() => requestOrigin(false)}>지도에서 선택</button></div>}
             {showing ? (
               <>
                 <div className="routeLead" aria-live="polite" data-face={gps.tracking ? gps.hint?.face ?? 'right' : undefined}>
@@ -661,11 +712,14 @@ export default function Explorer({
                     />
                   )}
                   <h1>
-                    {index === ranking!.mine.i ? "추천 길" : "직접 선택한 길"} ·{" "}
-                    {index + 1}번
+                    {navigating ? (gps.cue?.kind === 'arrived' ? '목적지 도착' : gps.canRetry ? 'GPS 안내 대기' : gps.fix ? 'GPS 안내 중' : '위치 확인 중') : simulation ? '모의 이동 중' : `${index === ranking!.mine.i ? '추천 경로' : '선택한 경로'} · ${index + 1}번`}
                   </h1>
                   {!simulation && <Speech text={locationLine ?? gps.speech ?? (gps.tracking ? undefined : resultLine)} />}
-                  <p>
+                  {!navigating && <><b className="journeyTime">{time(rows[index].seconds)} <span>· {rows[index].d.toLocaleString('ko-KR')}m</span></b>
+                  <p className="chosenPlaces">{stops[0]?.name} → {stops[1]?.name}</p></>}
+                </div>
+                <GuideStart gps={gps} start={startGuide} simulating={!!simulation} />
+                {!navigating && <div className="whyRoute"><p>
                     {index === ranking!.mine.i
                       ? ranking!.reason
                       : `내 조건 추천은 ${ranking!.mine.i + 1}번 길이에요.`}
@@ -673,12 +727,7 @@ export default function Explorer({
                   {nampoComparison && (
                     <p className="nampoComparison">{nampoComparison}</p>
                   )}
-                  <b>
-                    {time(rows[index].seconds)} ·{" "}
-                    {rows[index].d.toLocaleString("ko-KR")}m
-                  </b>
-                </div>
-                <GuideStart gps={gps} start={startGuide} />
+                </div>}
                 {gps.cue?.kind === "off" && gps.fix && (
                   <button
                     className="find"
@@ -694,8 +743,7 @@ export default function Explorer({
                     현재 위치에서 다시 찾기
                   </button>
                 )}
-                <h3>선택한 길 · {index + 1}번</h3>
-                {routes.map((r, i) => (
+                {routes.length > 1 && routes.map((r, i) => (
                   <button
                     key={r.route_id}
                     className="pathCard"
@@ -706,7 +754,7 @@ export default function Explorer({
                     <b>{time(r.duration_minutes * 60)}</b>
                     {Math.round(r.distance_m).toLocaleString("ko-KR")}m
                     <span>
-                      {i + 1}번
+                      {i === index ? '✓ ' : ''}{i + 1}번{i === ranking!.mine.i ? ' · 추천' : ''}
                       {r.duration_minutes ===
                       Math.min(...routes.map((r) => r.duration_minutes))
                         ? " · 가장 빠름"
@@ -727,9 +775,7 @@ export default function Explorer({
                   경로 수정
                 </button>
 
-                <p className="tripNames resultNames">
-                  {stops[0]?.name} → {stops[1]?.name}
-                </p>
+                <details className="moreWalk"><summary>AI 조건과 경로별 상세 분석</summary>
                 <Conditions key={`criteria-${formVersion}`} text={sentence} type={typeSentence} pref={pref} update={update} onFeedback={setAI} />
                 <Compare
                   departure={departure}
@@ -757,6 +803,7 @@ export default function Explorer({
                   enabled={learning.enabled}
                   model={learning.model}
                 />
+                </details>
                 {!gps.tracking && !gps.fix && (
                   <Replay
                     key={`replay-${index}`}
@@ -771,7 +818,7 @@ export default function Explorer({
                   gps={{ ...gps, start: startGuide }}
                   line={route.geometry.coordinates}
                 />
-                <LearningPanel learning={learning} />
+                <details className="moreWalk"><summary>자동 학습 설정</summary><LearningPanel learning={learning} /></details>
                 <Review
                   learning={learning}
                   rows={rows}
@@ -783,6 +830,7 @@ export default function Explorer({
                     distance: rows[index].d,
                   }}
                 />
+                <details className="moreWalk"><summary>주변 시설과 조사 자료</summary>
                 {schoolCourse && (
                   <section className="journeyBox">
                     <button
@@ -868,7 +916,7 @@ export default function Explorer({
                     </p>
                   </div>
                 )}
-                {extras}
+                {extras}</details>
               </>
             ) : (
               <>
@@ -888,16 +936,15 @@ export default function Explorer({
                   {isExample && active < 0 && (
                     <span className="sampleTag">{defaultTrip.name} 예시</span>
                   )}
-                  <Speech text={choice ? rodi.search : locationLine ?? (gps.offline ? rodi.offline : placeFailed ? rodi.noPlace : aiLine ?? (active >= 0 ? rodi.search : waiting ? rodi.routing : rodi.welcome))} />
+                  <Speech text={choice ? '목록에서 장소를 골라 줘!' : locationLine ?? (gps.offline ? rodi.offline : placeFailed ? rodi.noPlace : aiLine ?? (waiting ? rodi.routing : invalid >= 0 ? (invalid ? '도착지를 확인해 줘!' : '출발지를 확인해 줘!') : active >= 0 ? rodi.search : rodi.welcome))} />
                 </h1>
                 {choice && <section className="placeChoices" role="group" aria-label="장소 선택" aria-live="polite">
-                  <h2>{rodi.which(choice.name)}</h2>
+                  <h2>{choice.suggestion ? `‘${choice.name}’ 대신 이곳을 찾으셨나요?` : rodi.which(choice.name)}</h2>
                   {choice.matches.map((place,i) => <button key={i} onClick={() => resolve(place)}>
                     <MapPin size={21}/><span>{place.name}<small>{place.area}</small></span><ChevronRight size={19}/>
                   </button>)}
                   <button onClick={() => {enter(choice.i); inputs.current[choice.i]?.focus();}}>다시 입력하기</button>
                 </section>}
-                <div className="walkSteps"><b>출발지와 도착지</b><ChevronRight size={14}/>도보 길찾기<ChevronRight size={14}/>GPS 안내 시작</div>
                 <div className="places">
                   {[0, 1].map((i) => (
                     <form
@@ -908,8 +955,10 @@ export default function Explorer({
                       }}
                       className={"place " + (active === i ? "current" : "") + (invalid === i ? " needsInput" : "")}
                     >
-                      <i />
+                      <i /><label className="fieldName" htmlFor={`stop-${i}`}>{i ? '도착' : '출발'}</label>
                       <input
+                        id={`stop-${i}`}
+                        readOnly={waiting}
                         aria-label={i ? "도착지 검색" : "출발지 검색"}
                         name={i ? 'destination' : 'origin'}
                         aria-describedby={invalid === i ? 'plannerStatus' : undefined}
@@ -922,11 +971,11 @@ export default function Explorer({
                           drafts[i] ??
                           (stops[i]?.name || "")
                         }
-                        placeholder={i ? "도착지 검색" : "출발지 검색"}
+                        placeholder={i ? "도착지 검색…" : "출발지 검색…"}
                         aria-invalid={invalid === i}
                         enterKeyHint="search"
                         onFocus={(e) => {
-                          if (preserveFocus.current) return;
+                          if (preserveFocus.current || waiting) return;
                           if (active !== i) enter(i);
                           if (stops[i]) e.currentTarget.select();
                         }}
@@ -946,7 +995,7 @@ export default function Explorer({
                         }}
                       />
                       {active === i && query.trim() ? (
-                        <button aria-label="전국 검색">
+                        <button aria-label="입력한 장소로 도보 길찾기">
                           <Search size={18} />
                         </button>
                       ) : active === i ? (
@@ -970,13 +1019,14 @@ export default function Explorer({
                     <ArrowDownUp size={19} />
                   </button>
                 </div>
-                <button className="find" onClick={() => void search()} aria-busy={waiting}>
-                  <Footprints size={20} />도보 길찾기
+                <button className="find" onClick={() => void search()} disabled={waiting || locating} aria-busy={waiting}>
+                  <Footprints size={20} />{waiting ? '경로 찾는 중…' : locating ? '위치 확인 중…' : '도보 길찾기'}
                 </button>
+                {waiting && <div className="searchProgress" role="status">{status}</div>}
                     <div className="options">
                       <button onClick={locate}>
                         <LocateFixed size={16} />
-                        {locating ? '위치 확인 취소' : '현재 위치'}
+                        {locating ? '위치 확인 취소' : '현재 위치에서 출발'}
                       </button>
                       <button onClick={() => {set([null, null]); update(initialPref); typeSentence(''); resetForm(n=>n+1); setOriginFix(undefined); announce('길찾기 입력과 조건을 초기화했어요.'); panel.current?.scrollTo(0,0);}}>
                         <X size={16} />
@@ -1060,7 +1110,8 @@ export default function Explorer({
                   </div>
                 )}
                   <>
-                    <Conditions key={`criteria-${formVersion}`} text={sentence} type={typeSentence} pref={pref} update={update} onFeedback={setAI} />
+                    <details className="moreWalk"><summary><SlidersHorizontal size={18}/>AI · 길찾기 조건 <small>{labels[pref.priority]} 우선</small></summary>
+                    <Conditions key={`criteria-${formVersion}`} text={sentence} type={typeSentence} pref={pref} update={update} onFeedback={setAI} /></details>
                     <Bookmarks
                       key={JSON.stringify(stops)}
                       stops={stops}
@@ -1070,6 +1121,9 @@ export default function Explorer({
                         void search(pair);
                       }}
                     />
+                    <Review learning={learning} update={update} />
+                    <details className="moreWalk"><summary>자동 학습 설정</summary><LearningPanel learning={learning} /></details>
+                    <details className="moreWalk"><summary>예시 코스와 가상 체험</summary>
                     <button
                       className="schoolTrip"
                       onClick={() => {
@@ -1084,7 +1138,6 @@ export default function Explorer({
                       </span>
                       <Play size={19} />
                     </button>
-                    <LearningPanel learning={learning} />
                     <div className="regions">
                       <h3>지역별 예시 코스</h3>
                       {cities.map((city, i) => (
@@ -1124,7 +1177,6 @@ export default function Explorer({
                         <ChevronRight size={17} />
                       </button>
                     </div>
-                    <Review learning={learning} update={update} />
                     <button className="tryDemo" onClick={demo}>
                       <Navigation2 size={21} />
                       <span>
@@ -1132,7 +1184,7 @@ export default function Explorer({
                         <em>가상 경로로 추천과 알림을 확인해요</em>
                       </span>
                       <ChevronRight size={18} />
-                    </button>
+                    </button></details>
                   </>
               </>
             )}

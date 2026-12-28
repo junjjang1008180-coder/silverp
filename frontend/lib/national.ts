@@ -23,8 +23,30 @@ export const facilityNames = {
 export const inKorea = (p: Point) =>
   validPoint(p) && p[0] >= 124 && p[0] <= 132 && p[1] >= 33 && p[1] <= 38.7;
 const compact = (s: string) => s.replace(/\s/g, "").toLowerCase();
+// Keep the original short-name points selectable, but prefer a unique school
+// when a school abbreviation is submitted as free text.
+export function schoolName(text: string) {
+  return compact(text).replace(/^(.+?)여고$/, '$1여자고등학교').replace(/^(.+?)고$/, '$1고등학교');
+}
+// Suggestions are never selected automatically. Allow a single missing,
+// extra or mistyped syllable only after the normal search found nothing.
+export function nearbySpellings(text: string, stations: Place[]): Place[] {
+  const q = compact(text);
+  if (q.length < 3) return [];
+  function similar(name: string) {
+    const p = compact(name);
+    if (Math.abs(q.length - p.length) > 1) return false;
+    let i = 0;
+    while (i < q.length && q[i] === p[i]) i++;
+    return q.slice(i + Number(q.length >= p.length)) === p.slice(i + Number(p.length >= q.length));
+  }
+  return stations.filter(p => similar(p.name)).concat(
+    Object.entries(places).filter(([name]) => similar(name)).map(([name, point]) => ({name, point:point as Point, area:'광양 일대'}))
+  ).slice(0, 5);
+}
 export function localSearch(q: string, stations: Place[]) {
   const query = compact(q);
+  const school = schoolName(query);
   if (!query) return [];
   return [
     ...cities.flatMap((c) =>
@@ -39,10 +61,10 @@ export function localSearch(q: string, stations: Place[]) {
   ]
     .filter(
       (p) =>
-        compact(p.name).includes(query) ||
+        compact(p.name) === school || compact(p.name).includes(query) ||
         compact((p.area || "") + p.name).includes(query),
     )
-    .sort((a, b) => a.name.length - b.name.length)
+    .sort((a, b) => Number(compact(b.name) === school) - Number(compact(a.name) === school) || a.name.length - b.name.length)
     .filter((p, i, arr) => arr.findIndex((o) => samePlace(o, p)) === i)
     .slice(0, 5);
 }
