@@ -2,6 +2,14 @@ import type { Fix } from './bearings';
 import { inKorea } from './national';
 import type { Point } from './api-types';
 
+export function locationBlockedByPage() {
+  type Policy = { allowsFeature: (feature: string) => boolean };
+  const page = document as Document & { permissionsPolicy?: Policy; featurePolicy?: Policy };
+  return (page.permissionsPolicy ?? page.featurePolicy)?.allowsFeature?.('geolocation') === false;
+}
+
+export const blockedLocationMessage = '이 화면에서는 위치 권한을 사용할 수 없어요. 공개 주소를 브라우저 새 탭에서 열어 주세요.';
+
 export function readFix({coords, timestamp}: GeolocationPosition): Fix | undefined {
   const point: Point = [coords.longitude, coords.latitude];
   const age = Math.abs(Date.now() - timestamp);
@@ -43,7 +51,8 @@ export function locateOnce(
   }
   try {
     const geo = navigator.geolocation;
-    if (!geo) finish('unsupported');
+    if (locationBlockedByPage()) finish('denied');
+    else if (!geo) finish('unsupported');
     else {
       watch = geo.watchPosition(({coords, timestamp}) => {
         if (!active) return;

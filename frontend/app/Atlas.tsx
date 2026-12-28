@@ -56,6 +56,7 @@ type Props = {
   estimate?: Fix;
   pin?: Point;
   tracking: boolean;
+  canRetry: boolean;
   simulated?: boolean;
   survey: { pair: Point[]; observed: boolean }[];
   stops: (Place | null)[];
@@ -73,6 +74,7 @@ export default function Atlas({
   grid,
   fix, estimate, pin,
   tracking,
+  canRetry,
   simulated,
   survey,
   stops,
@@ -408,8 +410,7 @@ export default function Atlas({
       </div>
       <div className="tools">
         <button
-          aria-label={tracking ? '내 위치로 지도 이동' : locating ? '현재 위치 확인 취소' : '현재 위치를 출발지로'}
-          aria-disabled={tracking && !fix}
+          aria-label={canRetry ? 'GPS 위치 다시 확인' : tracking ? (fix ? '내 위치로 지도 이동' : 'GPS 수신 상태 보기') : locating ? '현재 위치 확인 취소' : '현재 위치를 출발지로'}
           onClick={() => {
             if (!tracking || !fix) locate();
             else if (fix) view?.map.setView(fromGeo(fix.point), 17, {animate: false});

@@ -23,7 +23,7 @@ import {
   type Cue,
 } from "../lib/bearings";
 import type { Point } from "../lib/api-types";
-import { readFix } from "../lib/locationFix";
+import { blockedLocationMessage, locationBlockedByPage, readFix } from "../lib/locationFix";
 import { rodi, turnHint } from "../lib/rodi";
 import "./gps.css";
 
@@ -81,8 +81,11 @@ export function usePosition(line?: Point[]) {
     let ended = false, suspended = false, generation = 0;
     let watch: number | undefined, timer: number | undefined, greeting: number | undefined;
     let lock: WakeLockSentinel | undefined;
+    let removePermissionListener: (() => void) | undefined;
     function clear() {
       generation++;
+      removePermissionListener?.();
+      removePermissionListener = undefined;
       cursor.passed = 0;
       window.clearTimeout(timer);
       window.clearTimeout(greeting);
@@ -116,7 +119,6 @@ export function usePosition(line?: Point[]) {
       suspended = false;
       reset();
       say("GPS 수신 중…");
-      void keepAwake(id);
       let returning = again;
       function fail(denied = false) {
         if (generation !== id) return;
@@ -124,7 +126,18 @@ export function usePosition(line?: Point[]) {
         setFix(undefined);
         setCue(undefined);
         setIssue(denied ? "denied" : "retry");
-        say(denied ? "브라우저의 사이트 설정에서 위치 권한을 허용한 뒤 이어가세요." : "위치를 확인하지 못했어요. 안내 이어가기를 눌러 주세요.");
+        if (!denied) return say("위치를 확인하지 못했어요. 안내 이어가기를 눌러 주세요.");
+        if (locationBlockedByPage()) return say(blockedLocationMessage);
+        say("브라우저의 사이트 설정에서 위치 권한을 허용해 주세요. 안내가 다시 시작되지 않으면 ‘안내 이어가기’를 눌러 주세요.");
+        const waiting = generation;
+        void navigator.permissions?.query({ name: 'geolocation' }).then(permission => {
+          if (generation !== waiting || ended) return;
+          const onChange = () => {
+            if (permission.state === 'granted' && generation === waiting) listen(true);
+          };
+          permission.addEventListener('change', onChange);
+          removePermissionListener = () => permission.removeEventListener('change', onChange);
+        }).catch(() => { /* Manual retry remains available. */ });
       }
       function weak() {
         if (generation !== id) return;
@@ -134,6 +147,8 @@ export function usePosition(line?: Point[]) {
         setIssue("weak");
         say("신호가 약해요. 위치 재확인 중…");
       }
+      if (locationBlockedByPage()) return fail(true);
+      void keepAwake(id);
       timer = window.setTimeout(fail, 15000);
       try {
         const token = navigator.geolocation.watchPosition(position => {

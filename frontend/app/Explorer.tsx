@@ -57,7 +57,7 @@ import { Environment, sections } from "./Environment";
 import { Bookmarks } from "./Bookmarks";
 import { useDeparture } from "./Departure";
 import type { Fix } from "../lib/bearings";
-import { locateOnce } from "../lib/locationFix";
+import { blockedLocationMessage, locationBlockedByPage, locateOnce } from "../lib/locationFix";
 
 import { PreferencePicker } from './PreferencePicker';
 import { initialPref, welcomeKey } from '../lib/planner';
@@ -408,7 +408,12 @@ export default function Explorer({
   }
   function locate() {
     if (busy) return;
-    if (gps.tracking) { panel.current?.scrollTo(0,0); collapse(false); return; }
+    if (gps.tracking) {
+      panel.current?.scrollTo(0,0);
+      collapse(false);
+      if (gps.canRetry) gps.retry();
+      return;
+    }
     if (locating) return cancel();
     close();
     announce('');
@@ -434,7 +439,7 @@ export default function Explorer({
       note({
         weak: '더 정확한 위치를 찾고 있어요. 최대 10초 기다려 주세요.',
         timeout: '정확한 위치를 찾지 못했어요. 출발지를 직접 선택해 주세요.',
-        denied: '위치 권한이 꺼져 있어요. 권한을 허용하거나 직접 선택해 주세요.',
+        denied: locationBlockedByPage() ? blockedLocationMessage : '위치 권한이 꺼져 있어요. 권한을 허용하거나 직접 선택해 주세요.',
         unsupported: '이 브라우저에서 위치를 확인할 수 없어요. 출발지를 직접 선택해 주세요.',
         outside: '국내 위치만 사용할 수 있어요. 출발지를 직접 선택해 주세요.',
       }[kind]);
@@ -593,6 +598,7 @@ export default function Explorer({
           fix={estimate ? undefined : gps.tracking || gps.fix ? gps.fix : simulation ?? origin}
           estimate={estimate} pin={pinPoint}
           tracking={gps.tracking}
+          canRetry={gps.canRetry}
           simulated={!!simulation && !gps.fix && !gps.tracking}
           stops={stops}
           routes={visible}
