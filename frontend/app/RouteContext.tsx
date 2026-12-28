@@ -26,7 +26,7 @@ export function RouteContext({line}:{line:Point[]}) {
   const [weather, update] = useState('날씨를 불러오고 있어요.');
   useEffect(()=>{
     const stop = new AbortController();
-    fetch('/context.json',{signal:stop.signal}).then(r=>r.json()).then(load).catch(()=>{if(!stop.signal.aborted)load(null)});
+    fetch('./context.json',{signal:stop.signal}).then(r=>r.json()).then(load).catch(()=>{if(!stop.signal.aborted)load(null)});
     const refresh = () => forecast(AbortSignal.timeout(7000))
       .then(text=>{if(!stop.signal.aborted)update(text)}).catch(()=>{if(!stop.signal.aborted)update('현재 날씨와 일몰 정보를 확인할 수 없어요.')});
     void refresh();
@@ -53,7 +53,7 @@ export function RouteContext({line}:{line:Point[]}) {
       </details>}
       <p>도로 표시 · {observed.join(' · ') || '정보 부족'}</p>
       <p className="note">등록된 구간만 합산했어요. 시설이 누락될 수 있고 영업 여부와 실제 접근로는 확인되지 않았어요. 위험 지수에는 반영하지 않아요.</p>
-      <small><a href="https://www.openstreetmap.org/copyright">© OpenStreetMap 기여자</a> · <a href="/context.json" download>ODbL 자료 {data.timestamp.slice(0,10)} ↓</a></small>
+      <small><a href="https://www.openstreetmap.org/copyright">© OpenStreetMap 기여자</a> · <a href="./context.json" download>ODbL 자료 {data.timestamp.slice(0,10)} ↓</a></small>
     </> : <p>{data===null?'주변 정보를 불러올 수 없어요.':'주변 정보를 찾고 있어요.'}</p>}
     <p className="note">광양읍 일대 예보 · <a href="https://open-meteo.com/">Open-Meteo</a><br/>{weather}</p>
   </section>;

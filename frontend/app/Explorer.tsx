@@ -308,7 +308,7 @@ export default function Explorer({
     publicPoints()
       .then(setGrid)
       .catch(() => setGrid(null));
-    fetch("/stations.json")
+    fetch("./stations.json")
       .then((r) => r.json())
       .then((d) =>
         loadStations(
@@ -322,7 +322,7 @@ export default function Explorer({
         ),
       )
       .catch(() => {});
-    fetch("/facilities.json")
+    fetch("./facilities.json")
       .then((r) => r.json())
       .then((d) =>
         loadItems(
@@ -775,7 +775,7 @@ export default function Explorer({
                   경로 수정
                 </button>
 
-                <details className="moreWalk"><summary>AI 조건과 경로별 상세 분석</summary>
+                <details className="moreWalk"><summary>길찾기 조건과 경로별 상세 분석</summary>
                 <Conditions key={`criteria-${formVersion}`} text={sentence} type={typeSentence} pref={pref} update={update} onFeedback={setAI} />
                 <Compare
                   departure={departure}
@@ -1110,7 +1110,7 @@ export default function Explorer({
                   </div>
                 )}
                   <>
-                    <details className="moreWalk"><summary><SlidersHorizontal size={18}/>AI · 길찾기 조건 <small>{labels[pref.priority]} 우선</small></summary>
+                    <details className="moreWalk"><summary><SlidersHorizontal size={18}/>{process.env.NEXT_PUBLIC_PAGES !== 'yes' && 'AI · '}길찾기 조건 <small>{labels[pref.priority]} 우선</small></summary>
                     <Conditions key={`criteria-${formVersion}`} text={sentence} type={typeSentence} pref={pref} update={update} onFeedback={setAI} /></details>
                     <Bookmarks
                       key={JSON.stringify(stops)}
@@ -1219,21 +1219,21 @@ export default function Explorer({
                 © OpenStreetMap 기여자 · ODbL
               </a>{" "}
               ·{" "}
-              <a href="/facilities.json" download>
+              <a href="./facilities.json" download>
                 시설
               </a>{" "}
               ·{" "}
-              <a href="/stations.json" download>
+              <a href="./stations.json" download>
                 역 정보
               </a>{" "}
               (2026-12-23 UTC)
               <br />
               서울 예시 지도 · OpenFreeMap (2026-12-20){" "}
-              <a href="/central-13970.pbf" download>
+              <a href="./central-13970.pbf" download>
                 서쪽
               </a>{" "}
               ·{" "}
-              <a href="/central-13971.pbf" download>
+              <a href="./central-13971.pbf" download>
                 동쪽
               </a>
             </details>

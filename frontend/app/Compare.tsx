@@ -30,7 +30,18 @@ export function tags(edges: Edges, a: Point, b: Point) {
     ] ?? []
   );
 }
-async function ask(payload: object) {
+const pages = process.env.NEXT_PUBLIC_PAGES === 'yes';
+async function ask(payload: {mode:string; text?:string}) {
+  if (pages) {
+    if (payload.mode === 'explain') return {focus:'time'};
+    const {interpretWords} = await import('../server/coach');
+    const text = payload.text?.trim() || '';
+    const {matches, direct, minutes, capped, unsupported} = interpretWords(text);
+    if (unsupported) return {priority:null, minutes, capped, unsupported};
+    if (direct) return {priority:matches[0],minutes,capped};
+    if (/^(최대\s*)?\d+\s*분(까지)?(\s*우회)?$/.test(text)) return {priority:null,minutes,capped};
+    throw Error('직접 선택해 주세요.');
+  }
   const r = await fetch("/coach", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -153,10 +164,10 @@ export function Conditions({
         />
         <button disabled={busy}>
           <Sparkles size={15} />
-          {busy ? "읽는 중…" : "AI 적용"}
+          {busy ? "읽는 중…" : pages ? '조건 적용' : "AI 적용"}
         </button>
       </form>
-      {text && !info && <p>AI에 이 문장만 보내요. 주소나 이름은 빼 주세요.</p>}
+      {pages ? <p>여기서는 밝은 길, 인도, 우회 시간 등 정해진 표현을 읽어요. <a href="https://ongil-walk-test-app.baze.cloud/" target="_blank" rel="noreferrer">AI 지원 버전 열기</a></p> : text && !info && <p>AI에 이 문장만 보내요. 주소나 이름은 빼 주세요.</p>}
       {busy && <p role="status">조건을 확인하고 있어요. 끝나면 다시 바꿀 수 있어요.</p>}
       {info && <p role="status">{info}</p>}
       {unsupported && <div className="supportedChoices">{Object.entries(labels).map(([key,label]) =>
@@ -212,7 +223,7 @@ export function useEvidence(
     const abort = new AbortController();
     const timeout = setTimeout(() => abort.abort(), 15000);
     let active = true;
-    fetch("/streetlights", {
+    const request = {
       method: "POST",
       signal: abort.signal,
       headers: { "Content-Type": "application/json" },
@@ -222,7 +233,8 @@ export function useEvidence(
           distance: r.distance_m,
         })),
       ),
-    })
+    };
+    (pages ? import('../lib/pagesData').then(m=>m.localLights(request.body,abort.signal)) : fetch('/streetlights', request))
       .then(async (response) => {
         if (!response.ok) throw Error();
         const results = await response.json();
@@ -241,7 +253,7 @@ export function useEvidence(
     };
   }, [routes, attempt]);
   useEffect(() => {
-    fetch("/context.json")
+    fetch("./context.json")
       .then((r) => r.json())
       .then((d) => load(d.edges ?? {}))
       .catch(() => {});

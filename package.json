@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "build:pages": "vite build --mode pages && node frontend/pages-build.mjs",
     "build": "vite build",
     "dev": "vite --host 0.0.0.0 --port 5173"
   },

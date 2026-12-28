@@ -5,8 +5,8 @@ self.addEventListener("notificationclick", (event) => {
     self.clients
       .matchAll({ type: "window", includeUncontrolled: true })
       .then((tabs) => {
-        const app = tabs.find((tab) => new URL(tab.url).pathname === "/");
-        return app ? app.focus() : self.clients.openWindow("/");
+        const app = tabs.find((tab) => tab.url.startsWith(self.registration.scope));
+        return app ? app.focus() : self.clients.openWindow(self.registration.scope);
       }),
   );
 });

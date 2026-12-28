@@ -8,7 +8,7 @@ let catalog: Promise<string> | undefined;
 async function tileUrl(z: number, x: number, y: number) {
   // Two ODbL tiles for the opening Seoul example (OpenFreeMap 2026-12-20).
   if (z === 14 && y === 6344 && (x === 13970 || x === 13971))
-    return `/central-${x}.pbf`;
+    return `./central-${x}.pbf`;
   catalog ??= fetch("https://tiles.openfreemap.org/planet", {
     signal: AbortSignal.timeout(6500),
   })

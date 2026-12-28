@@ -103,7 +103,7 @@ export async function paths(
     throw Error("100km 이내의 도보 구간을 선택해 주세요.");
   if ([a, b].every((p) => meters(p, [127.584, 34.974]) < 5400)) {
     try {
-      return walk(await (await fetch("/walk.json")).json(), a, b);
+      return walk(await (await fetch("./walk.json")).json(), a, b);
     } catch {
       /* 전국 길찾기로 재시도 */
     }
@@ -113,7 +113,7 @@ export async function paths(
     last = Date.now();
   }
   const url = example
-    ? "/busan-walk.json"
+    ? "./busan-walk.json"
     : `https://routing.openstreetmap.de/routed-foot/route/v1/driving/${a.join(",")};${b.join(",")}?overview=full&geometries=geojson&alternatives=true&radiuses=120;120`;
   const r = await fetch(url, { signal: AbortSignal.timeout(14000) });
   if (r.status === 429)

@@ -7,7 +7,7 @@ export type Grid=Record<Kind,Group>;
 export type PublicPoint=[Kind,number,number,string];
 let cached:Promise<Grid>|undefined;
 export function publicPoints(){
-  return cached??=fetch('/public-points.json').then(async r=>{
+  return cached??=fetch('./public-points.json').then(async r=>{
     if(!r.ok)throw Error();
     const grid:Grid=await r.json();
     if(!grid.cctv?.cells||!grid.wifi?.cells)throw Error();

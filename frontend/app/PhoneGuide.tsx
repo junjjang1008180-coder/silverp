@@ -35,7 +35,7 @@ export default function PhoneGuide({
         setStatus("알림이 허용되지 않았어요. 화면 안내는 그대로 볼 수 있어요.");
         return;
       }
-      await navigator.serviceWorker.register("/notice-worker.js");
+      await navigator.serviceWorker.register("./notice-worker.js");
       const worker = await Promise.race([
         navigator.serviceWorker.ready,
         new Promise<never>((_, reject) => setTimeout(reject, 8000)),

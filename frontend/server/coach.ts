@@ -10,7 +10,7 @@ const words: Record<Priority, RegExp> = {
   light: /밝[은게고아았]|밝기|가로등|보안등|조명/,
   security: /c\s*c\s*t\s*v|씨씨티비|시시티비|방범\s*카메라|생활\s*방범/i,
 };
-function interpretWords(text: string) {
+export function interpretWords(text: string) {
   const matches = keys.filter((k) => words[k].test(text));
   const avoidDark =
     /(?:어두운|어둡|어두워|깜깜|캄캄|어둠).{0,16}(?:무서|무섭|싫|피해|피하|피할|불안|두려|꺼려)/.test(
