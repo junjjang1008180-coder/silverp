@@ -1,0 +1,592 @@
+{
+  "is_sample": true,
+  "at": "2026-12-23T21:00:00+09:00",
+  "preference_origin": "survey",
+  "routes": [
+    {
+      "route_id": "east",
+      "candidate_number": 1,
+      "duration_minutes": 3.3,
+      "major_hazard": false,
+      "risk_score": 35.0,
+      "color": "YELLOW",
+      "distance_m": 250.777,
+      "analyzed_m": 250.777,
+      "unanalyzed_m": 0.0,
+      "coverage": 1.0,
+      "high_risk_count": 0,
+      "high_risk_m": 0,
+      "low_light_m": 250.777,
+      "blocked": false,
+      "segments": [
+        {
+          "center": [
+            129.00027727348564,
+            36.00000000032675
+          ],
+          "blocked": false,
+          "geometry": {
+            "type": "LineString",
+            "coordinates": [
+              [
+                129.0,
+                36.0
+              ],
+              [
+                129.00055454697127,
+                36.00000000001261
+              ]
+            ]
+          },
+          "length_m": 50.000000000173614,
+          "segment_id": "east:1",
+          "data_coverage": {
+            "light": true,
+            "report": true,
+            "accident": true,
+            "sidewalk": true
+          },
+          "sidewalk_status": "separated",
+          "streetlight_count": 0,
+          "accident_risk_count": 0,
+          "verified_report_count": 0,
+          "nearest_light_distance_m": null,
+          "risk_score": 35.0,
+          "coverage": 1.0,
+          "color": "YELLOW",
+          "factors": {
+            "light": 100.0,
+            "sidewalk": 0,
+            "accident": 0,
+            "report": 0
+          },
+          "reason": "조명 부족 추정"
+        },
+        {
+          "center": [
+            129.00056,
+            36.000220877389125
+          ],
+          "blocked": false,
+          "geometry": {
+            "type": "LineString",
+            "coordinates": [
+              [
+                129.00055454697127,
+                36.00000000001261
+              ],
+              [
+                129.00056,
+                36.0
+              ],
+              [
+                129.00056,
+                36.000446185822454
+              ]
+            ]
+          },
+          "length_m": 50.000000000973714,
+          "segment_id": "east:2",
+          "data_coverage": {
+            "light": true,
+            "report": true,
+            "accident": true,
+            "sidewalk": true
+          },
+          "sidewalk_status": "separated",
+          "streetlight_count": 0,
+          "accident_risk_count": 0,
+          "verified_report_count": 0,
+          "nearest_light_distance_m": null,
+          "risk_score": 35.0,
+          "coverage": 1.0,
+          "color": "YELLOW",
+          "factors": {
+            "light": 100.0,
+            "sidewalk": 0,
+            "accident": 0,
+            "report": 0
+          },
+          "reason": "조명 부족 추정"
+        },
+        {
+          "center": [
+            129.00056,
+            36.000671494247314
+          ],
+          "blocked": false,
+          "geometry": {
+            "type": "LineString",
+            "coordinates": [
+              [
+                129.00056,
+                36.000446185822454
+              ],
+              [
+                129.00056,
+                36.00089680266368
+              ]
+            ]
+          },
+          "length_m": 49.999999998723865,
+          "segment_id": "east:3",
+          "data_coverage": {
+            "light": true,
+            "report": true,
+            "accident": true,
+            "sidewalk": true
+          },
+          "sidewalk_status": "separated",
+          "streetlight_count": 0,
+          "accident_risk_count": 0,
+          "verified_report_count": 0,
+          "nearest_light_distance_m": null,
+          "risk_score": 35.0,
+          "coverage": 1.0,
+          "color": "YELLOW",
+          "factors": {
+            "light": 100.0,
+            "sidewalk": 0,
+            "accident": 0,
+            "report": 0
+          },
+          "reason": "조명 부족 추정"
+        },
+        {
+          "center": [
+            129.00056,
+            36.00112211107159
+          ],
+          "blocked": false,
+          "geometry": {
+            "type": "LineString",
+            "coordinates": [
+              [
+                129.00056,
+                36.00089680266368
+              ],
+              [
+                129.00056,
+                36.001347419471
+              ]
+            ]
+          },
+          "length_m": 50.00000000108145,
+          "segment_id": "east:4",
+          "data_coverage": {
+            "light": true,
+            "report": true,
+            "accident": true,
+            "sidewalk": true
+          },
+          "sidewalk_status": "separated",
+          "streetlight_count": 0,
+          "accident_risk_count": 0,
+          "verified_report_count": 0,
+          "nearest_light_distance_m": null,
+          "risk_score": 35.0,
+          "coverage": 1.0,
+          "color": "YELLOW",
+          "factors": {
+            "light": 100.0,
+            "sidewalk": 0,
+            "accident": 0,
+            "report": 0
+          },
+          "reason": "조명 부족 추정"
+        },
+        {
+          "center": [
+            129.0002858975444,
+            36.00135000032665
+          ],
+          "blocked": false,
+          "geometry": {
+            "type": "LineString",
+            "coordinates": [
+              [
+                129.00056,
+                36.001347419471
+              ],
+              [
+                129.00056,
+                36.00135
+              ],
+              [
+                129.00000861933287,
+                36.00135000001981
+              ]
+            ]
+          },
+          "length_m": 49.999999998242764,
+          "segment_id": "east:5",
+          "data_coverage": {
+            "light": true,
+            "report": true,
+            "accident": true,
+            "sidewalk": true
+          },
+          "sidewalk_status": "separated",
+          "streetlight_count": 0,
+          "accident_risk_count": 0,
+          "verified_report_count": 0,
+          "nearest_light_distance_m": null,
+          "risk_score": 35.0,
+          "coverage": 1.0,
+          "color": "YELLOW",
+          "factors": {
+            "light": 100.0,
+            "sidewalk": 0,
+            "accident": 0,
+            "report": 0
+          },
+          "reason": "조명 부족 추정"
+        },
+        {
+          "center": [
+            129.00000430966642,
+            36.001350000009985
+          ],
+          "blocked": false,
+          "geometry": {
+            "type": "LineString",
+            "coordinates": [
+              [
+                129.00000861933287,
+                36.00135000001981
+              ],
+              [
+                129.0,
+                36.00135
+              ]
+            ]
+          },
+          "length_m": 0.7771375928491886,
+          "segment_id": "east:6",
+          "data_coverage": {
+            "light": true,
+            "report": true,
+            "accident": true,
+            "sidewalk": true
+          },
+          "sidewalk_status": "separated",
+          "streetlight_count": 0,
+          "accident_risk_count": 0,
+          "verified_report_count": 0,
+          "nearest_light_distance_m": null,
+          "risk_score": 35.0,
+          "coverage": 1.0,
+          "color": "YELLOW",
+          "factors": {
+            "light": 100.0,
+            "sidewalk": 0,
+            "accident": 0,
+            "report": 0
+          },
+          "reason": "조명 부족 추정"
+        }
+      ],
+      "extra_minutes": 0.0,
+      "suitability": 15.38,
+      "excluded_reason": null
+    },
+    {
+      "route_id": "west",
+      "candidate_number": 2,
+      "duration_minutes": 3.8,
+      "major_hazard": false,
+      "risk_score": 28.45,
+      "color": "GREEN",
+      "distance_m": 250.777,
+      "analyzed_m": 250.777,
+      "unanalyzed_m": 0.0,
+      "coverage": 1.0,
+      "high_risk_count": 1,
+      "high_risk_m": 0.777,
+      "low_light_m": 0.777,
+      "blocked": false,
+      "segments": [
+        {
+          "center": [
+            128.99972272651436,
+            36.00000000032675
+          ],
+          "blocked": false,
+          "geometry": {
+            "type": "LineString",
+            "coordinates": [
+              [
+                129.0,
+                36.0
+              ],
+              [
+                128.99944545302873,
+                36.00000000001261
+              ]
+            ]
+          },
+          "length_m": 50.000000000173614,
+          "segment_id": "west:1",
+          "data_coverage": {
+            "light": true,
+            "report": true,
+            "accident": true,
+            "sidewalk": true
+          },
+          "sidewalk_status": "mixed",
+          "streetlight_count": 2,
+          "accident_risk_count": 0,
+          "verified_report_count": 0,
+          "nearest_light_distance_m": 0.49166518,
+          "risk_score": 32.73,
+          "coverage": 1.0,
+          "color": "YELLOW",
+          "factors": {
+            "light": 20.6556,
+            "sidewalk": 85,
+            "accident": 0,
+            "report": 0
+          },
+          "reason": "보행 공간 미분리"
+        },
+        {
+          "center": [
+            128.99944,
+            36.000220877389125
+          ],
+          "blocked": false,
+          "geometry": {
+            "type": "LineString",
+            "coordinates": [
+              [
+                128.99944545302873,
+                36.00000000001261
+              ],
+              [
+                128.99944,
+                36.0
+              ],
+              [
+                128.99944,
+                36.000446185822454
+              ]
+            ]
+          },
+          "length_m": 50.000000000973714,
+          "segment_id": "west:2",
+          "data_coverage": {
+            "light": true,
+            "report": true,
+            "accident": true,
+            "sidewalk": true
+          },
+          "sidewalk_status": "mixed",
+          "streetlight_count": 5,
+          "accident_risk_count": 0,
+          "verified_report_count": 0,
+          "nearest_light_distance_m": 0,
+          "risk_score": 25.5,
+          "coverage": 1.0,
+          "color": "GREEN",
+          "factors": {
+            "light": 0.0,
+            "sidewalk": 85,
+            "accident": 0,
+            "report": 0
+          },
+          "reason": "보행 공간 미분리"
+        },
+        {
+          "center": [
+            128.99944,
+            36.000671494247314
+          ],
+          "blocked": false,
+          "geometry": {
+            "type": "LineString",
+            "coordinates": [
+              [
+                128.99944,
+                36.000446185822454
+              ],
+              [
+                128.99944,
+                36.00089680266368
+              ]
+            ]
+          },
+          "length_m": 49.999999998723865,
+          "segment_id": "west:3",
+          "data_coverage": {
+            "light": true,
+            "report": true,
+            "accident": true,
+            "sidewalk": true
+          },
+          "sidewalk_status": "mixed",
+          "streetlight_count": 6,
+          "accident_risk_count": 0,
+          "verified_report_count": 0,
+          "nearest_light_distance_m": 0,
+          "risk_score": 25.5,
+          "coverage": 1.0,
+          "color": "GREEN",
+          "factors": {
+            "light": 0.0,
+            "sidewalk": 85,
+            "accident": 0,
+            "report": 0
+          },
+          "reason": "보행 공간 미분리"
+        },
+        {
+          "center": [
+            128.99944,
+            36.00112211107159
+          ],
+          "blocked": false,
+          "geometry": {
+            "type": "LineString",
+            "coordinates": [
+              [
+                128.99944,
+                36.00089680266368
+              ],
+              [
+                128.99944,
+                36.001347419471
+              ]
+            ]
+          },
+          "length_m": 50.00000000108145,
+          "segment_id": "west:4",
+          "data_coverage": {
+            "light": true,
+            "report": true,
+            "accident": true,
+            "sidewalk": true
+          },
+          "sidewalk_status": "mixed",
+          "streetlight_count": 5,
+          "accident_risk_count": 0,
+          "verified_report_count": 0,
+          "nearest_light_distance_m": 0,
+          "risk_score": 25.5,
+          "coverage": 1.0,
+          "color": "GREEN",
+          "factors": {
+            "light": 0.0,
+            "sidewalk": 85,
+            "accident": 0,
+            "report": 0
+          },
+          "reason": "보행 공간 미분리"
+        },
+        {
+          "center": [
+            128.9997141024556,
+            36.00135000032665
+          ],
+          "blocked": false,
+          "geometry": {
+            "type": "LineString",
+            "coordinates": [
+              [
+                128.99944,
+                36.001347419471
+              ],
+              [
+                128.99944,
+                36.00135
+              ],
+              [
+                128.99999138066713,
+                36.00135000001981
+              ]
+            ]
+          },
+          "length_m": 49.999999998242764,
+          "segment_id": "west:5",
+          "data_coverage": {
+            "light": true,
+            "report": true,
+            "accident": true,
+            "sidewalk": true
+          },
+          "sidewalk_status": "mixed",
+          "streetlight_count": 2,
+          "accident_risk_count": 0,
+          "verified_report_count": 0,
+          "nearest_light_distance_m": 0,
+          "risk_score": 32.5,
+          "coverage": 1.0,
+          "color": "YELLOW",
+          "factors": {
+            "light": 20.0,
+            "sidewalk": 85,
+            "accident": 0,
+            "report": 0
+          },
+          "reason": "보행 공간 미분리"
+        },
+        {
+          "center": [
+            128.99999569033358,
+            36.001350000009985
+          ],
+          "blocked": false,
+          "geometry": {
+            "type": "LineString",
+            "coordinates": [
+              [
+                128.99999138066713,
+                36.00135000001981
+              ],
+              [
+                129.0,
+                36.00135
+              ]
+            ]
+          },
+          "length_m": 0.7771375928491886,
+          "segment_id": "west:6",
+          "data_coverage": {
+            "light": true,
+            "report": true,
+            "accident": true,
+            "sidewalk": true
+          },
+          "sidewalk_status": "mixed",
+          "streetlight_count": 0,
+          "accident_risk_count": 0,
+          "verified_report_count": 0,
+          "nearest_light_distance_m": null,
+          "risk_score": 60.5,
+          "coverage": 1.0,
+          "color": "RED",
+          "factors": {
+            "light": 100.0,
+            "sidewalk": 85,
+            "accident": 0,
+            "report": 0
+          },
+          "reason": "조명 부족 추정 · 보행 공간 미분리"
+        }
+      ],
+      "extra_minutes": 0.5,
+      "suitability": 84.62,
+      "excluded_reason": null
+    }
+  ],
+  "max_detour_minutes": 5,
+  "method": "survey",
+  "model_used": false,
+  "model_version": null,
+  "model_weight": 0,
+  "recommendations": {
+    "FASTEST": "east",
+    "LOWEST_RISK": "west",
+    "PERSONALIZED": "west"
+  },
+  "reason": "east 경로와 비교하면 30초 더 걸리고 조명 부족 위험 지수가 91.58점 낮아요."
+}

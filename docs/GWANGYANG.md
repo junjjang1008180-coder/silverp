@@ -3,6 +3,9 @@
 선정 지역: [광양시 읍면동 안내](https://gwangyang.go.kr/menu.es?mid=a11306040600)의 전남광주통합특별시 광양시 광양읍. 구주소의 전라남도 표기도 검색 대상이다. 통계청 SGIS 원본을 보정한 참고 경계를 확보했다.
 
 ## 추가 조사 결과
+- 2026-12-24 보충: [Geofabrik 한국](https://download.geofabrik.de/asia/south-korea.html) OSM 스냅샷 2026-12-23 21:21:27 UTC. [© OpenStreetMap 기여자, ODbL 1.0](https://www.openstreetmap.org/copyright). frontend/extract_context.py 상단 명령으로 위 참고 경계와 walk.json에서 context.json 생성. 가공 자료도 ODbL로 다운로드 제공. 시설은 경계 내 점 객체만, 사유·접근금지 제외. 편의점 19, 경찰 1, 소방 1, 운영 시간 전부 미기재. 건물 면·관계 객체 누락 가능. 선택 경로 선까지 최단 직선거리 100m 이내만 표시하며 도보 접근성과 무관하다. 감시시설 노드 59개는 방범용 확인 불가로 제외.
+- 양 끝 좌표가 경계 안이며 그래프와 소수점 7자리까지 양방향 일치하는 선분만 사용. 그래프 고유 선분 14,177개 중 footway=sidewalk 386개, crossing 40개, lit=no 9개. 태그별 길이만 합산하며 공백은 미관측. 그래프 노드와 접하는 도로 1,697개 중 width 태그 미발견. 차로 수로 환산하지 않는다.
+- [Open-Meteo 비상업용 조건](https://open-meteo.com/en/terms), CC BY 4.0. 사용자 좌표 대신 고정 지역의 모델 예보를 조회하며 한국 날짜·시각 검증 후 표시한다. 15분마다 갱신. 상업 전환 시 이용 조건 재검토. 실측 아님. 위험 지수와 야간 판정은 기존 기준 유지. 유동인구·범죄·빈집은 사용 가능한 구간별 자료 미확보.
 - 경계 출처: 통계청 [SGIS](https://sgis.kostat.go.kr) 공공누리 제1유형 및 [vuski/admdongkor ver20261001](https://github.com/vuski/admdongkor/tree/master/ver20261001) [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). 공개 GeoJSON에서 광양읍 1개만 추출했다. CRS84 경도·위도 순서, MultiPolygon 유효성, 구산리 공개 예시 지점 포함을 확인했다. 법적 경계나 원본 정밀도를 보증하지 않는다. 이 경계의 좌표계는 별도 가로등 자료의 좌표계 근거가 아니다.
 - [광양시 CCTV 운영](https://gwangyang.go.kr/menu.es?mid=a11203040000) 무인증 공개 XLSX. 합계 제외 942행, 주소에 광양읍이 명시된 324행, 그중 목적이 정확히 방범인 138행·138대, 서로 다른 주소 문자열 107개. 주소는 설치 지점 수와 다를 수 있다. 게시 페이지 최종 수정 2024-10-29, 명부 기준일·재배포 조건 미확인. 좌표가 없어 집계만 남기며 원본은 배포하지 않는다.
 - [광양시 보안등 API](https://www.data.go.kr/data/15076278/openapi.do): 무료·이용허락 제한 없음, 인증키와 위치명 필요, XML, 위경도 기준계 미확인. 2020-09-28 구산리 예시는 경계 확인에만 사용했다. 보안등과 가로등은 다른 자료다.

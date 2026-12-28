@@ -1,13 +1,11 @@
 from typing import Annotated
 import httpx
-from fastapi import APIRouter, Body, Depends, Request, Response
-from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from .analysis import failure
+from fastapi import APIRouter, Body, Request, Response
+from .common import Token, failure, verified_user
 from ..services.preferences import EXAMPLES, Survey, calculate
 from ..services.preference_config import QUESTIONS
 
 router=APIRouter(prefix='/api/v1/preferences',tags=['보행 선호도'])
-Token=Annotated[HTTPAuthorizationCredentials|None,Depends(HTTPBearer(auto_error=False))]
 Answers=Annotated[Survey,Body(openapi_examples=EXAMPLES)]
 ORDER=[name for fields in QUESTIONS.values() for name in fields]
 
@@ -32,11 +30,7 @@ async def personal(request, response, token, survey=None):
     headers={'apikey':cfg.supabase_anon_key.get_secret_value(),'Authorization':'Bearer '+token.credentials}
     try:
         async with httpx.AsyncClient(base_url=base,headers=headers,timeout=8,trust_env=False) as client:
-            account=await client.get('/auth/v1/user')
-            if account.status_code in (400,401,403):
-                return auth_error
-            account.raise_for_status()
-            if not account.json().get('id'):
+            if not await verified_user(request,client,token):
                 return auth_error
             if survey is None:
                 # 로그인 토큰의 본인 행만 RLS에서 허용한다. 별도 사용자 ID를 받지 않는다.

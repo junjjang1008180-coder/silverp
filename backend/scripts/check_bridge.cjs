@@ -31,11 +31,13 @@ async function main(){
   const send=obj=>py.stdin.write(JSON.stringify(obj)+'\n')
   try{
     assert((await read()).ready)
+    let authCalls=0
     global.fetch=async (url,opt)=>{
       assert.equal(new URL(url).host,'fixture.invalid')
       send({method:opt.method,path:new URL(url).pathname,signed:!!opt.headers.Authorization,body:opt.body && JSON.parse(opt.body)})
       let msg=await read()
       while(msg.path){
+        if(msg.path==='/auth/v1/user') authCalls++
         try{send({status:200,data:await sql(msg.path,msg.body)})}
         catch(e){if(!/^PT\d{3}$/.test(e.code))throw e;send({status:Number(e.code.slice(2)),data:{code:e.code}})}
         msg=await read()
@@ -65,10 +67,13 @@ async function main(){
     console.log('PASS: sample, map, watch, missing, closure, invalid route')
     await api.register({avoid_dark:3,prefer_light:3,avoid_mixed:3,prefer_sidewalk:4,avoid_crossing:3,avoid_damage:3})
     const {survey,...body}=input
+    authCalls=0
     const saved=await api.recommend({...body,save_for_30_days:true})
+    assert.equal(authCalls,1,'저장 추천은 한 요청 안에서 한 번만 인증')
     const chosen=saved.routes.find(r=>r.route_id===saved.recommendations.PERSONALIZED)
     assert.equal(chosen.route_id,'east');assert(saved.event_id)
     await api.complete(saved.event_id,chosen.candidate_number)
+    assert.equal(authCalls,2,'별도 요청은 다시 인증')
     const feedback={event_id:saved.event_id,satisfaction:1,reason:'TOO_DARK',segment_seq:2}
     assert((await api.feedback(feedback)).changed)
     await assert.rejects(api.feedback(feedback),{code:'CONFLICT'})

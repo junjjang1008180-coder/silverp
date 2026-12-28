@@ -1,0 +1,67 @@
+{
+  "is_sample": true,
+  "at": "2026-12-23T21:00:00+09:00",
+  "routes": [
+    {
+      "route_id": "east",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            129,
+            36
+          ],
+          [
+            129.00056,
+            36
+          ],
+          [
+            129.00056,
+            36.00135
+          ],
+          [
+            129,
+            36.00135
+          ]
+        ]
+      },
+      "distance_m": 251,
+      "duration_minutes": 3.3
+    },
+    {
+      "route_id": "west",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            129,
+            36
+          ],
+          [
+            128.99944,
+            36
+          ],
+          [
+            128.99944,
+            36.00135
+          ],
+          [
+            129,
+            36.00135
+          ]
+        ]
+      },
+      "distance_m": 251,
+      "duration_minutes": 3.8
+    }
+  ],
+  "survey": {
+    "avoid_dark": 5,
+    "prefer_light": 5,
+    "avoid_mixed": 1,
+    "prefer_sidewalk": 1,
+    "avoid_crossing": 1,
+    "avoid_damage": 1,
+    "max_detour_minutes": 5
+  }
+}

@@ -3,6 +3,13 @@ from zoneinfo import ZoneInfo
 
 from . import risk_config as cfg
 
+SEOUL = ZoneInfo('Asia/Seoul')
+
+
+def is_night(when: datetime) -> bool:
+    hour = when.astimezone(SEOUL).hour
+    return hour >= cfg.NIGHT_START or hour < cfg.NIGHT_END
+
 
 def color(score):
     if score is None:
@@ -22,7 +29,10 @@ def weighted(values):
 
 
 def factors(part, when, radii):
-    local = when.astimezone(ZoneInfo('Asia/Seoul'))
+    return _factors(part, when.astimezone(SEOUL).date(), is_night(when), radii)
+
+
+def _factors(part, today, night, radii):
     covered = part['data_coverage']
     out = dict.fromkeys(cfg.WEIGHTS)
     if covered['light'] and part['streetlight_count'] is not None:
@@ -30,7 +40,6 @@ def factors(part, when, radii):
         density_gap = max(0, 1-part['streetlight_count']/expected)
         distance = part['nearest_light_distance_m']
         distance_gap = 1 if distance is None else min(1,distance/radii.light)
-        night = local.hour>=cfg.NIGHT_START or local.hour<cfg.NIGHT_END
         out['light'] = 100*(cfg.DENSITY_SHARE*density_gap+(1-cfg.DENSITY_SHARE)*distance_gap)*(1 if night else cfg.DAY_FACTOR)
     if covered['sidewalk']:
         out['sidewalk'] = cfg.SIDEWALK.get(part['sidewalk_status'])
@@ -41,7 +50,7 @@ def factors(part, when, radii):
         for event in part['events']:
             if event['category']!=category or not event['approved'] or event['resolved']:
                 continue
-            age = (local.date()-date.fromisoformat(event['source_date'])).days
+            age = (today-date.fromisoformat(event['source_date'])).days
             if age<0:
                 continue
             if category=='accident':
@@ -57,10 +66,11 @@ def factors(part, when, radii):
 
 
 def evaluate(parts, when: datetime, radii):
+    today,night=when.astimezone(SEOUL).date(),is_night(when)
     segments=[]
     labels={'light':'조명 부족 추정','sidewalk':'보행 공간 미분리','accident':'사고 다발지역 인접','report':'확인된 미해결 제보'}
     for part in parts:
-        values=factors(part,when,radii)
+        values=_factors(part,today,night,radii)
         score,coverage=weighted(values)
         reasons=[labels[k] for k,v in values.items() if v is not None and v>=cfg.YELLOW]
         if score is None:

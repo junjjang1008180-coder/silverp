@@ -5,21 +5,19 @@ from fastapi import APIRouter, Body, Request, Response
 from fastapi.responses import JSONResponse
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StrictBool, StrictFloat, StrictInt, field_validator
 
-from .analysis import Geometry, failure, observations
-from .preferences import Token, personal
+from .analysis import RouteGeometry, observations
+from .common import Token, failure
+from .preferences import personal
 from .trips import record_data,trip
 from ..services.preferences import Survey, calculate, EXAMPLES
-from ..services.recommend import rank, major_hazard
+from ..services.recommend import rank_with_candidates, major_hazard
 from ..services.risk import evaluate
 from ..spatial.segments import split_route, EARTH, SearchRadii
 
 router=APIRouter(tags=['개인 맞춤 추천'])
 
 
-class Route(BaseModel):
-    model_config=ConfigDict(extra='forbid')
-    route_id:str=Field(pattern=r'^[a-zA-Z0-9_-]{1,64}$')
-    geometry:Geometry
+class Route(RouteGeometry):
     distance_m:StrictFloat=Field(gt=0,le=100000)
     duration_minutes:StrictFloat=Field(gt=0,le=1440)
 
@@ -103,12 +101,10 @@ async def recommend(payload:Annotated[RequestBody,Body(openapi_examples=CASES)],
             start+=len(group)
             routes.append(dict(route_id=route.route_id,duration_minutes=route.duration_minutes,
                                major_hazard=major_hazard(measured),**evaluate(measured,when,radii)))
-    result=dict(is_sample=payload.is_sample,at=when,preference_origin=prefs['origin'],
-                **rank(routes,prefs,when))
-    for number,r in enumerate(routes,1):
-        r['candidate_number']=number
+    ranking,eligible=rank_with_candidates(routes,prefs,when)
+    result=dict(is_sample=payload.is_sample,at=when,preference_origin=prefs['origin'],**ranking)
     if payload.save_for_30_days and result['recommendations']['PERSONALIZED']:
-        saved=await trip(request,response,token,'record',record_data(result,prefs,when,payload.is_sample))
+        saved=await trip(request,response,token,'record',record_data(result,prefs,eligible))
         if isinstance(saved,JSONResponse):
             return saved
         result.update(saved)
