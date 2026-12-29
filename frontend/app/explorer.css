@@ -376,6 +376,14 @@ main.explorer {
   margin: 12px 0;
   line-height: 1.65;
 }
+.roadSources {margin:12px 0;border-block:1px solid #e0eae6}
+.roadSources summary {font-weight:650;color:#204d51}
+.roadSources ul {padding:0;list-style:none}
+.roadSources li {border-top:1px solid #e1eae7;padding:8px 0}
+.roadSources a {font-size:13px;overflow-wrap:anywhere}
+.roadSources small {display:block;font-size:12px;color:#51666c}
+.roadSources a:hover {text-decoration-thickness:2px}
+.roadSources a:focus-visible,.atlas .poi:focus-visible{outline:3px solid #096bd3;outline-offset:3px}
 .sheet a {
   color: #11695c;
 }
@@ -526,11 +534,13 @@ main.explorer {
 }
 .cctv {--marker:#6851bd}
 .wifi {--marker:#057997}
+.signal {--marker:#98600c}
+.traffic {--marker:#ac4232}
 .publicSummary{padding:15px 0 3px}
-.publicSummary>div,.publicSummary span{display:flex;align-items:center;gap:6px}
-.publicSummary>div{gap:10px 16px;flex-wrap:wrap;font-size:14px}
-.publicSummary span:first-child svg{color:#6851bd}
-.publicSummary span+span svg{color:#057997}
+.publicSummary>div{display:grid;gap:10px;font-size:15px;padding:8px 0}
+.publicSummary span{display:flex;align-items:center;gap:8px}
+.publicSummary b{margin-left:auto;white-space:nowrap;font-variant-numeric:tabular-nums}
+.publicSummary svg{flex:none;color:var(--marker)}
 .publicSummary p{font-size:13px;line-height:1.6;margin:8px 0;color:#516774}
 .police {
   --marker: #4279d9;
@@ -562,14 +572,16 @@ main.explorer {
   color: var(--marker);
   stroke-width: 2.4;
 }
-.layers button[aria-pressed="false"] {
-  color: #637278;
-  background: #eef0f1;
-  text-decoration: line-through;
+.layers button[aria-pressed="true"] {
+  color: white;
+  background: var(--marker);
+  box-shadow: 0 0 0 2px white, 0 3px 10px #18354738;
 }
-.layers button[aria-pressed="false"] svg {
-  color: #637278;
-}
+.layers button[aria-pressed="true"] svg {color:white}
+.layers button.store {--marker:#00745e}
+.layers button.police {--marker:#2e60ae}
+.layers button.fire_station {--marker:#ac4324}
+.layers button:hover {box-shadow:0 0 0 2px var(--marker),0 2px 12px #18354733}
 @media(max-width:950px){
   .atlas .layers{gap:5px;left:10px;right:10px;flex-wrap:wrap}
   .atlas .layers button{padding:0 9px;font-size:12px;gap:4px}
@@ -937,18 +949,41 @@ main.explorer {height:var(--available,100dvh)}
 .sheet .journeyTime{font-size:26px;font-variant-numeric:tabular-nums;margin:6px 0}
 .journeyTime span{font-weight:550;font-size:18px;color:#48605d}
 .sheet .chosenPlaces{margin-right:-60px;overflow-wrap:anywhere;font-size:15px}
+.sheet .chosenPlaces button{display:inline;padding:6px 0;font:inherit;color:inherit;background:none;border:0;border-radius:6px;text-align:left;text-decoration:underline dotted #7d959b;text-underline-offset:4px;cursor:pointer}
+.sheet .chosenPlaces button svg{margin-left:4px;vertical-align:-1px;color:#00745e}
+.sheet .chosenPlaces button:hover{color:#00745e;text-decoration-style:solid}
+.sheet .chosenPlaces button:focus-visible{outline:3px solid #096bd3;outline-offset:2px}
+.askPlace .leaflet-popup-content{margin:14px 16px 14px;display:block}
+.askPlace .leaflet-popup-content>div{display:grid;grid-template-columns:1fr 1fr;gap:8px;min-width:190px}
+.askPlace p{grid-column:1/-1;margin:0 22px 2px 0;font-size:15px;font-weight:650;color:#163e39}
+.askPlace button{height:44px;padding:0 10px;border:0;border-radius:12px;font-size:15px;font-weight:650;white-space:nowrap;cursor:pointer;color:#163e39;background:#e6f0ee}
+.askPlace button:last-child{color:white;background:#007f68}
+.askPlace button:hover{filter:brightness(.95)}
+.askPlace button:focus-visible{outline:3px solid #096bd3;outline-offset:2px}
 .sheet .navigationStart{position:sticky;top:-1px;z-index:2;background:white;padding:6px 0 10px}
 .navigationStart>small{display:block;color:#51666c;text-align:center;font-size:13px;line-height:1.5;margin-top:7px}
 .navigationStart p,.whyRoute p{font-size:15px;line-height:1.6;color:#364e57;margin:0 0 10px}
 .sheet .guideButtons{margin:0}
 .sheet .gpsRetry+.guideButtons button {box-shadow:none;min-height:44px;height:auto}
 .sheet .pathCard{flex-wrap:wrap;row-gap:5px}
+.sheet .pathCard small{flex-basis:100%;text-align:left;font-size:13px;font-weight:500;color:#47606a;line-height:1.5}
+.criteria .effect{margin:10px 0 2px;padding:10px 12px;border-radius:10px;background:#eef6f3;color:#17473f;font-size:14px;line-height:1.65;word-break:keep-all}
 .explorer[data-guiding=true] .navigationStart{position:static}
 .explorer[data-guiding=true] .routeLead{min-height:72px}
 .explorer .replayPanel .primary{background:#edf3f6;color:#284454}
 .explorer .layerMenu{position:absolute;top:16px;left:16px;background:white;box-shadow:0 2px 10px #14374526;z-index:2;border-radius:24px;font-size:14px;gap:7px;color:#163e39;padding:0 16px}
 .atlas .layerMenu[aria-expanded=true]{background:#104c42;color:white}
-.atlas .layers{top:68px;left:16px}
+.atlas .layers{top:68px;left:16px;right:16px;flex-wrap:wrap;align-content:start;pointer-events:none}
+.atlas .layers button{pointer-events:auto;white-space:nowrap}
+.layers p{font-size:13px;color:#163e39;background:white;box-shadow:0 2px 8px #1835471f;padding:7px 12px;border-radius:12px;margin:0;align-self:center;justify-self:start}
+@container (max-width:720px){
+  .atlas .layers{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));max-width:398px;gap:7px;right:10px}
+  .atlas .layers button{font-size:12px;padding-inline:3px;gap:4px}
+  .atlas .layers p{grid-column:1/-1}
+}
+@container (max-height:270px){
+  .atlas .layers{max-height:calc(100% - 128px);overflow-y:auto;pointer-events:auto;overscroll-behavior:contain;padding:3px}
+}
 .atlas .tools button{min-width:44px;min-height:44px}
 .sheet .sheetBody{scroll-padding-block:75px 48px;padding-bottom:calc(64px + env(safe-area-inset-bottom))}
 .sheet .locationFallback{display:flex;flex-wrap:wrap;gap:5px}

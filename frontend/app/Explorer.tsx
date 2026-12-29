@@ -7,6 +7,7 @@ import {
   LocateFixed,
   MapPinned,
   MapPin,
+  Pencil,
   Play,
   Search,
   SlidersHorizontal,
@@ -17,10 +18,15 @@ import {
   ChevronDown,
   Wifi,
   Cctv,
+  Camera,
 } from "lucide-react";
 import {
   school,
-  schoolName,
+  matchInput,
+  exactName,
+  mergePlaces,
+  guessed,
+  stationCatalog,
   nearbySpellings,
   facilityNames,
   findPlaces,
@@ -36,16 +42,18 @@ import {
   identicalPlace as samePlace,
 } from "../lib/tripDefaults";
 import type { InputRoute, Point } from "../lib/api-types";
-import { lineDistance, meters } from "../lib/walk";
+import { meters, travelDistance } from "../lib/walk";
 import { RouteContext } from "./RouteContext";
-import Atlas from "./Atlas";
-import { publicPoints, routeCounts, type Grid } from "../lib/publicPoints";
+import Atlas, { SignalIcon } from "./Atlas";
+import { publicPoints, type Grid } from "../lib/publicPoints";
 import { GuideControls, GuideStart, usePosition } from "./GpsGuide";
 import "./explorer.css";
 import {
   Conditions, labels,
   Compare,
   recommend,
+  describe,
+  criterion,
   useEvidence,
   time,
   tags,
@@ -155,7 +163,7 @@ export default function Explorer({
   const aiLine = aiFeedback === "unsupported" ? rodi.unsupported : aiFeedback === "offline" ? rodi.offline : aiFeedback === "error" ? rodi.aiError : aiFeedback === "success" ? rodi.aiSuccess : undefined;
   const learning = useLearning();
   const [audit, toggleAudit] = useState(false);
-  const { rows, edges, lightError, retryLights } = useEvidence(
+  const { rows, edges, lightError, retryLights, surroundings, counts: countsByRoute } = useEvidence(
     routes,
     items,
     grid,
@@ -168,6 +176,7 @@ export default function Explorer({
   const [invalid,setInvalid] = useState(-1);
   const [estimate,setEstimate] = useState<Fix>();
   const [pinPoint,setPin] = useState<Point>();
+  const [asked, ask] = useState<Point>();
   const preserveFocus = useRef(false);
   const isExample =
     !!stops[0] &&
@@ -182,7 +191,7 @@ export default function Explorer({
         const action = sessionStorage.getItem('ongil.originPrompt');
         if (!action) return;
         sessionStorage.removeItem('ongil.originPrompt');
-        if (action === 'address') inputs.current[0]?.focus();
+        if (action === 'address' || action === 'destination') inputs.current[action === 'address' ? 0 : 1]?.focus();
         else { focus(0); note('지도에서 출발할 곳을 눌러 주세요.'); }
       } catch { /* Optional handoff between screens. */ }
     });
@@ -203,6 +212,14 @@ export default function Explorer({
     ? recommend(rows, pref, learning.model, learning.enabled, departure)
     : null;
   const index = manual?.routes === routes ? manual.i : (ranking?.mine.i ?? 0);
+  const [shift, setShift] = useState<{ routes: InputRoute[]; from: number }>();
+  const effect = !ranking
+    ? describe(pref)
+    : (shift?.routes !== routes
+        ? `지금 조건으로는 ${ranking.mine.i + 1}번 길을 추천해요. `
+        : shift.from !== ranking.mine.i
+          ? `추천이 ${shift.from + 1}번 → ${ranking.mine.i + 1}번 길로 바뀌었어요. `
+          : `조건을 바꿔도 추천은 ${ranking.mine.i + 1}번 길 그대로예요. `) + ranking.reason;
   const route = routes[index];
   const resultLine = recommendationLine();
   function recommendationLine() {
@@ -255,9 +272,10 @@ export default function Explorer({
   }, []);
   const [paint, showPaint] = useState(false);
   const lamps = rows[index]?.lamp;
+  const detailed = rows[index]?.detailed;
   const parts = useMemo(
-    () => (route ? sections(route.geometry.coordinates, edges, lamps) : []),
-    [route, edges, lamps],
+    () => (route && detailed && paint ? sections(route.geometry.coordinates, edges, lamps) : []),
+    [route, detailed, paint, edges, lamps],
   );
   const schoolCourse =
     showing && stops.every((s, i) => s && meters(s.point, school[i].point) < 2);
@@ -269,18 +287,17 @@ export default function Explorer({
       observed: tags(edges, line[i], b).includes("sidewalk"),
     }));
   }, [route, schoolCourse, edges, audit]);
-  const counts = useMemo(
-    () =>
-      grid && route ? routeCounts(grid, route.geometry.coordinates) : null,
-    [route, grid],
-  );
+  const counts = countsByRoute[index];
+  const nearby = surroundings[index] ?? [];
   function resetChoice() {
     pin(null);
     if (gps.tracking || gps.fix) gps.stop();
   }
   function update(next: Pref) {
-    if (next.priority !== pref.priority || next.minutes !== pref.minutes)
+    if (next.priority !== pref.priority || next.minutes !== pref.minutes) {
       resetChoice();
+      setShift(ranking ? { routes, from: ranking.mine.i } : undefined);
+    }
     announce('');
     changePref(next);
   }
@@ -308,20 +325,7 @@ export default function Explorer({
     publicPoints()
       .then(setGrid)
       .catch(() => setGrid(null));
-    fetch("./stations.json")
-      .then((r) => r.json())
-      .then((d) =>
-        loadStations(
-          d.items.map(
-            ([name, x, y, area]: [string, number, number, string]) => ({
-              name,
-              area,
-              point: [x, y],
-            }),
-          ),
-        ),
-      )
-      .catch(() => {});
+    stationCatalog().then(loadStations).catch(() => {});
     fetch("./facilities.json")
       .then((r) => r.json())
       .then((d) =>
@@ -345,32 +349,21 @@ export default function Explorer({
   useEffect(() => {
     panel.current?.scrollTo(0, 0);
   }, [showing, active, status, error]);
-  const local = useMemo(() => localSearch(query, stations), [query, stations]);
-  const hits = [
-    ...local.filter((p) => p.name === query.trim()),
-
-    ...local,
-  ]
-    .filter((p, i, list) => list.findIndex((s) => samePlace(p, s)) === i)
-    .slice(0, 8);
-  const nearby = useMemo(() => {
-    if (!route) return [];
-    const points = route.geometry.coordinates,
-      x = points.map((p) => p[0]),
-      y = points.map((p) => p[1]);
-    const west = Math.min(...x) - 0.002,
-      east = Math.max(...x) + 0.002,
-      south = Math.min(...y) - 0.002,
-      north = Math.max(...y) + 0.002;
-    return items.filter(
-      ([, x, y]) =>
-        x >= west &&
-        x <= east &&
-        y >= south &&
-        y <= north &&
-        lineDistance([x, y], points) <= 100,
-    );
-  }, [items, route]);
+  const [remote, setRemote] = useState<{query: string; found: Place[]}>();
+  useEffect(() => {
+    const text = query.trim();
+    if (active < 0 || text.length < 2) return;
+    const stop = new AbortController();
+    const timer = setTimeout(() => {
+      findPlaces(text, AbortSignal.any([stop.signal, AbortSignal.timeout(9000)]))
+        .then(found => setRemote({query: text, found}), () => {});
+    }, 450);
+    return () => { clearTimeout(timer); stop.abort(); };
+  }, [query, active]);
+  const hits = useMemo(() => {
+    const local = localSearch(query, stations);
+    return remote?.query === query.trim() ? mergePlaces(query, remote.found.filter(p => !guessed(p)), local).slice(0, 8) : local;
+  }, [query, stations, remote]);
   function cancel() {
     cancelLocation.current?.();
     cancelLocation.current = undefined;
@@ -425,16 +418,40 @@ export default function Explorer({
     if (busy || waiting) return;
     if (estimate) { setPin(point); return; }
     if (showing) {
-      note("다른 지점을 고르려면 ‘경로 수정’을 눌러 주세요.");
+      // A tap while walking or replaying must not replace the trip.
+      if (navigating || gps.canRetry || simulation) note("다른 지점을 고르려면 ‘경로 수정’을 눌러 주세요.");
+      else { note(''); ask(point); }
       return;
     }
     const i = manualOrigin || locating ? 0 : active >= 0 ? active : stops[0] ? 1 : 0;
     mark({ name: "지도 지정 · " + (i ? "도착지" : "출발지"), point }, i);
   }
+  function replace(i: number | null) {
+    const point = asked;
+    ask(undefined);
+    if (i === null || !point) return;
+    const next = stops.slice();
+    next[i] = { name: "지도 지정 · " + (i ? "도착지" : "출발지"), point };
+    if (next[1 - i] && meters(next[1 - i]!.point, point) < 15) {
+      note('출발지와 도착지가 너무 가까워요. 다른 지점을 눌러 주세요.');
+      return;
+    }
+    resetChoice();
+    collapse(false);
+    void search(next);
+  }
+  function modify(field?: number) {
+    gps.stop();
+    close();
+    if (field !== undefined)
+      try { sessionStorage.setItem('ongil.originPrompt', field ? 'destination' : 'address'); } catch { /* Open the editor anyway. */ }
+    edit();
+    panel.current?.scrollTo(0, 0);
+  }
   function applyOrigin(fix: Fix, adjusted = false) {
     const name = adjusted ? '지도에서 확인한 위치' : '현재 위치';
     setOriginFix(adjusted ? undefined : fix);
-    set([{name, point:fix.point},stops[1]], [null,drafts[1]]);
+    set([{name, point:fix.point, fromDevice:true},stops[1]], [null,drafts[1]]);
     announce(adjusted ? '확인한 위치를 출발지로 설정했어요.' : `현재 위치를 출발지로 설정했어요. 오차 약 ${Math.ceil(fix.accuracy)}m`);
   }
   function locate() {
@@ -452,7 +469,7 @@ export default function Explorer({
     panel.current?.scrollTo(0,0);
     locateBusy(true);
     const token = id.current;
-    note('출발지를 지정하려면 위치 접근을 허용해 주세요. 최대 10초 동안 확인해요.');
+    note('위치 접근을 허용해 주세요. 10초 안에 위치가 잡히지 않으면 한 번 더 확인해요.');
     cancelLocation.current = locateOnce(fix => {
       if (token !== id.current) return;
       locateBusy(false);
@@ -464,11 +481,13 @@ export default function Explorer({
       panel.current?.scrollTo(0,0);
     }, kind => {
       if (token !== id.current) return;
-      locateBusy(kind === 'weak');
-      setManualOrigin(kind !== 'weak');
-      setLocationLine(kind === 'denied' ? rodi.denied : kind === 'weak' ? rodi.weak : undefined);
+      const waitingForFix = kind === 'weak' || kind === 'retrying';
+      locateBusy(waitingForFix);
+      setManualOrigin(!waitingForFix);
+      setLocationLine(kind === 'denied' ? rodi.denied : waitingForFix ? rodi.weak : undefined);
       note({
-        weak: '더 정확한 위치를 찾고 있어요. 최대 10초 기다려 주세요.',
+        weak: '더 정확한 위치를 찾고 있어요. 하늘이 보이는 곳에서 잠시 기다려 주세요.',
+        retrying: '아직 위치가 잡히지 않아 최대 15초 더 확인해요. 지도에서 출발지를 바로 선택해도 돼요.',
         timeout: '정확한 위치를 찾지 못했어요. 출발지를 직접 선택해 주세요.',
         denied: locationBlockedByPage() ? blockedLocationMessage : '브라우저 주소창의 사이트 설정 → 위치 → 허용으로 바꾼 뒤 다시 시도해 주세요.',
         unsupported: '이 브라우저에서 위치를 확인할 수 없어요. 출발지를 직접 선택해 주세요.',
@@ -514,41 +533,49 @@ export default function Explorer({
     inputs.current.forEach(input => input?.blur());
     wait(true);
     try {
+      let catalog = stations;
+      if (!catalog.length && pending.some(name => name?.trim().endsWith('역'))) {
+        catalog = await stationCatalog().catch(() => []);
+        if (token !== id.current) return;
+      }
       for (const i of [0,1]) {
         const name = pending[i]?.trim();
         if (!name) continue;
         note(`${i ? '도착지' : '출발지'} ‘${name}’ 검색 중…`);
-        let matches: Place[] = localSearch(name, stations);
-        if (!matches.length) {
+        const local = localSearch(name, catalog);
+        let matches: Place[] = local;
+        if (!exactName(name, local)) {
           const suggest = () => {
-            const alternatives = nearbySpellings(name, stations);
+            const alternatives = nearbySpellings(name, catalog);
             if (!alternatives.length) return false;
             setChoice({i, name, matches: alternatives, next, pending, suggestion: true});
             note('');
             return true;
           };
-          try { matches = await findPlaces(name, AbortSignal.timeout(9000)); }
-          catch {
-            if (token === id.current && !suggest()) promptField(i,'장소 검색에 연결되지 않았어요. 연결을 확인하거나 지도에서 골라 주세요.');
-            return;
+          try {
+            const found = await findPlaces(name, AbortSignal.timeout(9000));
+            if (found.length) matches = mergePlaces(name, found, local);
+          } catch {
+            if (!local.length) {
+              if (token === id.current && !suggest()) promptField(i,'장소 검색에 연결되지 않았어요. 연결을 확인하거나 지도에서 골라 주세요.');
+              return;
+            }
           }
           if (token === id.current && !matches.length && suggest()) return;
         }
         if (token !== id.current) return;
         if (!matches.length) {
-          promptField(i, '검색 결과가 없어요. 다른 이름이나 지도에서 선택해 주세요.', true);
+          promptField(i, '이 이름은 지도 자료에 없어요. 도로명 주소나 근처 건물 이름으로 찾거나 지도에서 골라 주세요.', true);
           return;
         }
-        const normalize = (s:string) => s.replace(/\s/g,'').toLowerCase();
-        const schools = matches.filter(p => normalize(p.name) === schoolName(name));
-        const exact = schools.length ? schools : matches.filter(p => normalize(p.name) === normalize(name));
-        if (exact.length !== 1 && matches.length > 1) {
-          setChoice({i, name, matches, next, pending});
+        const selected = matchInput(name, matches);
+        if (!selected) {
+          setChoice({i, name, matches, next, pending, suggestion: matches.every(guessed)});
           note('');
           panel.current?.scrollTo(0,0);
           return;
         }
-        next[i] = exact[0] ?? matches[0];
+        next[i] = selected;
         pending[i] = null;
         change(next.slice());
         write(pending.slice());
@@ -570,7 +597,9 @@ export default function Explorer({
         collapse(false);
       }
     } catch (e) {
-      if (token === id.current) note(e instanceof Error && e.name === 'Error' && /[가-힣]/.test(e.message) ? e.message : '도보 경로를 찾지 못했어요. 연결을 확인하거나 가까운 도로로 지점을 옮겨 주세요.');
+      if (token === id.current) note(e instanceof Error && e.name === 'TimeoutError'
+        ? '길찾기 응답이 늦어요. 다시 검색하거나 구간을 나눠 주세요.'
+        : e instanceof Error && e.name === 'Error' && /[가-힣]/.test(e.message) ? e.message : '도보 경로를 찾지 못했어요. 연결을 확인하거나 가까운 도로로 지점을 옮겨 주세요.');
     } finally {
       if (token === id.current) wait(false);
     }
@@ -658,6 +687,8 @@ export default function Explorer({
           }
           select={selectRoute}
           pick={pick}
+          ask={showing ? asked : undefined}
+          answer={replace}
           locate={locate}
           items={items}
           locating={locating}
@@ -715,8 +746,14 @@ export default function Explorer({
                     {navigating ? (gps.cue?.kind === 'arrived' ? '목적지 도착' : gps.canRetry ? 'GPS 안내 대기' : gps.fix ? 'GPS 안내 중' : '위치 확인 중') : simulation ? '모의 이동 중' : `${index === ranking!.mine.i ? '추천 경로' : '선택한 경로'} · ${index + 1}번`}
                   </h1>
                   {!simulation && <Speech text={locationLine ?? gps.speech ?? (gps.tracking ? undefined : resultLine)} />}
-                  {!navigating && <><b className="journeyTime">{time(rows[index].seconds)} <span>· {rows[index].d.toLocaleString('ko-KR')}m</span></b>
-                  <p className="chosenPlaces">{stops[0]?.name} → {stops[1]?.name}</p></>}
+                  {!navigating && <><b className="journeyTime">{time(rows[index].seconds)} <span>· {travelDistance(rows[index].d)}</span></b>
+                  <p className="chosenPlaces">{stops.map((stop, i) => (
+                    <span key={i}>{i > 0 && ' → '}
+                      <button onClick={() => modify(i)} disabled={waiting} aria-label={`${i ? '도착지' : '출발지'} 바꾸기 · 지금은 ${stop?.name}`}>
+                        {stop?.name}<Pencil size={13} aria-hidden="true" />
+                      </button>
+                    </span>
+                  ))}</p></>}
                 </div>
                 <GuideStart gps={gps} start={startGuide} simulating={!!simulation} />
                 {!navigating && <div className="whyRoute"><p>
@@ -733,7 +770,7 @@ export default function Explorer({
                     className="find"
                     onClick={() => {
                       const pair = [
-                        { name: "현재 위치", point: gps.fix!.point },
+                        { name: "현재 위치", point: gps.fix!.point, fromDevice:true as const },
                         stops[1],
                       ];
                       gps.stop();
@@ -752,7 +789,7 @@ export default function Explorer({
                   >
                     <Footprints size={20} />
                     <b>{time(r.duration_minutes * 60)}</b>
-                    {Math.round(r.distance_m).toLocaleString("ko-KR")}m
+                    {travelDistance(r.distance_m)}
                     <span>
                       {i === index ? '✓ ' : ''}{i + 1}번{i === ranking!.mine.i ? ' · 추천' : ''}
                       {r.duration_minutes ===
@@ -760,28 +797,25 @@ export default function Explorer({
                         ? " · 가장 빠름"
                         : ""}
                     </span>
+                    {criterion(rows[i], pref, ranking!.fast.seconds, !lightError && rows[i].lamp === undefined) &&
+                      <small>{criterion(rows[i], pref, ranking!.fast.seconds, !lightError && rows[i].lamp === undefined)}</small>}
                   </button>
                 ))}
                 <button
                   className="modify"
-                  onClick={() => {
-                    gps.stop();
-                    close();
-                    edit();
-                    panel.current?.scrollTo(0, 0);
-                  }}
+                  onClick={() => modify()}
                 >
                   <ArrowLeft size={18} />
                   경로 수정
                 </button>
 
                 <details className="moreWalk"><summary>길찾기 조건과 경로별 상세 분석</summary>
-                <Conditions key={`criteria-${formVersion}`} text={sentence} type={typeSentence} pref={pref} update={update} onFeedback={setAI} />
+                <Conditions key={`criteria-${formVersion}`} text={sentence} type={typeSentence} pref={pref} update={update} onFeedback={setAI} effect={effect} />
                 <Compare
                   departure={departure}
                   ranking={ranking!}
                   mapControls={
-                    <Environment
+                    detailed ? <Environment
                       key={index}
                       index={index}
                       parts={parts}
@@ -791,7 +825,7 @@ export default function Explorer({
                         toggleAudit(false);
                         showPaint(!paint);
                       }}
-                    />
+                    /> : <p>이 길은 50m 환경 지도와 야간 조명 분석 범위를 넘어요. 짧은 구간으로 나눠서 확인해 주세요.</p>
                   }
                   lightError={lightError}
                   retryLights={retryLights}
@@ -809,7 +843,7 @@ export default function Explorer({
                     key={`replay-${index}`}
                     line={route.geometry.coordinates}
                     edges={edges}
-                    lamps={lightError ? null : lamps?.parts}
+                    lamps={!detailed ? 'unsupported' : lightError ? null : lamps?.parts}
                     move={move}
                   />
                 )}
@@ -830,7 +864,7 @@ export default function Explorer({
                     distance: rows[index].d,
                   }}
                 />
-                <details className="moreWalk"><summary>주변 시설과 조사 자료</summary>
+                <details className="moreWalk"><summary>주변 시설과 조사 자료<small>100m 이내</small></summary>
                 {schoolCourse && (
                   <section className="journeyBox">
                     <button
@@ -866,24 +900,26 @@ export default function Explorer({
                   {counts ? (
                     <>
                       <div>
-                        <span>
-                          <Cctv size={18} /> CCTV <b>{counts.cctv}곳</b>
-                        </span>
-                        <span>
-                          <Wifi size={18} /> 무료 와이파이{" "}
-                          <b>{counts.wifi}곳</b>
-                        </span>
+                        <span className="signal"><SignalIcon size={19} /> 신호등·신호 횡단보도
+                          <b>{grid?.roads ? `${counts.signal.toLocaleString('ko-KR')}곳` : '정보 없음'}</b></span>
+                        <span className="cctv"><Cctv size={18} aria-hidden="true" /> CCTV{(!grid?.base || !grid.roads) && ' (일부)'}
+                          <b>{counts.cctv.toLocaleString('ko-KR')}곳</b></span>
+                        <span className="traffic"><Camera size={18} aria-hidden="true" /> 무인교통단속 카메라
+                          <b>{grid?.roads ? `${counts.traffic.toLocaleString('ko-KR')}곳` : '정보 없음'}</b></span>
+                        <span className="wifi"><Wifi size={18} aria-hidden="true" /> 무료 와이파이
+                          <b>{grid?.base ? `${counts.wifi.toLocaleString('ko-KR')}곳` : '정보 없음'}</b></span>
                       </div>
                       <p>
-                        생활방범 목적 포함 {counts.security}곳 · 같은 좌표는 한
-                        곳으로 집계해요. 등록 지점 기준이며 작동·접속 여부는
-                        미확인이에요.
+                        {grid?.roads && <>신호 지점 중 보행 신호 표시가 있는 곳은 {counts.pedestrian.toLocaleString('ko-KR')}곳이에요. </>}
+                        CCTV 중 생활방범 목적이 표시된 곳은 {counts.security.toLocaleString('ko-KR')}곳이에요.
+                        도로 양쪽의 등록 지점 수로, 실제 건너는 횟수나 작동 여부와는 달라요.
                       </p>
+                      {(!grid?.base || !grid.roads) && <p>시설 자료 일부를 불러오지 못해 확인된 지점만 표시해요.</p>}
                     </>
                   ) : (
                     <p>
                       {grid === null
-                        ? "CCTV와 와이파이 자료를 불러오지 못했어요."
+                        ? "주변 시설 자료를 불러오지 못했어요."
                         : "주변 지점을 확인하고 있어요…"}
                     </p>
                   )}
@@ -916,7 +952,7 @@ export default function Explorer({
                     </p>
                   </div>
                 )}
-                {extras}</details>
+                {rows.every(r => r.detailed) && extras}</details>
               </>
             ) : (
               <>
@@ -1110,8 +1146,8 @@ export default function Explorer({
                   </div>
                 )}
                   <>
-                    <details className="moreWalk"><summary><SlidersHorizontal size={18}/>{process.env.NEXT_PUBLIC_PAGES !== 'yes' && 'AI · '}길찾기 조건 <small>{labels[pref.priority]} 우선</small></summary>
-                    <Conditions key={`criteria-${formVersion}`} text={sentence} type={typeSentence} pref={pref} update={update} onFeedback={setAI} /></details>
+                    <details className="moreWalk"><summary><SlidersHorizontal size={18}/>{process.env.NEXT_PUBLIC_PAGES !== 'yes' && 'AI · '}길찾기 조건 <small>{labels[pref.priority]} 우선{pref.priority !== 'speed' && (pref.minutes ? ` · +${pref.minutes}분` : ' · 우회 없이')}</small></summary>
+                    <Conditions key={`criteria-${formVersion}`} text={sentence} type={typeSentence} pref={pref} update={update} onFeedback={setAI} effect={effect} /></details>
                     <Bookmarks
                       key={JSON.stringify(stops)}
                       stops={stops}
@@ -1196,7 +1232,7 @@ export default function Explorer({
               <p>
                 부산역에서 초량역까지는 미리 조회한 예시예요. 외부 장소 검색어는 Photon, 도보
                 길찾기의 두 지점은 OSRM에 전달돼요. 광양읍 자체 도로망을 쓸 때는
-                길찾기 지점을 보내지 않아요. 길찾기 입력과 조건은 이 탭에서만 유지돼요.
+                길찾기 지점을 보내지 않아요. 길찾기 입력과 조건은 이 탭에서만 유지돼요. 현재 위치와 GPS 이동 기록은 저장하지 않아요.
                 초기화를 누르면 즐겨찾기와 평가 기록은 남고 길찾기 입력과 조건만 지워져요.
               </p>
               <p>
@@ -1204,11 +1240,24 @@ export default function Explorer({
                 않아요. 야간 조명은 자료가 있는 8개 시군구에서 경로 양쪽 30m 안에 등록된 조명만 세요. 범죄주의구간은 미연결이에요.
               </p>
               <p>
-                CCTV와 무료 와이파이는 제공받은 전국 축소 자료의 등록 좌표예요.
-                지도에서는 겹친 지점을 일부 생략하고, 경로 집계에는 필터와
-                관계없이 직선거리 100m 안의 지점을 모두 포함해요. 자료 기준일은
-                미확인이며 위험 점수에 반영하지 않아요.
+                기본 CCTV와 무료 와이파이는 제공받은 전국 축소 자료로 기준일은 미확인이에요.
+                신호등·신호 횡단보도, 무인교통단속 카메라와 추가 CCTV는 공공데이터와 OpenStreetMap의 등록 지점이에요.
+                지역마다 빠진 자료가 있어요. 지도에서는 겹친 지점을 일부 생략하지만 경로 집계는 필터와 관계없이 직선거리 100m 이내를 세요.
+                교통단속 카메라는 생활방범 CCTV에 더하지 않아요. 시설 수는 위험 점수에 반영하지 않아요.
               </p>
+              {grid?.roads && <details className="roadSources">
+                <summary>추가 시설 자료와 출처</summary>
+                <p>신호 지점 {grid.roads.signal.count.toLocaleString('ko-KR')}곳, 추가 CCTV {grid.roads.cctv.count.toLocaleString('ko-KR')}곳, 무인교통단속 카메라 {grid.roads.traffic.count.toLocaleString('ko-KR')}곳이에요.</p>
+                <p>좌표와 행정구역을 대조했어요. 같은 분류의 동일 좌표는 한 지점으로 세고, 다른 자료의 기존 지점과 3m 이내인 추가 후보는 보류했어요. 전국 신호등과 횡단보도 표준자료는 각각 내려받은 5만 행 안에서 확인했어요.</p>
+                <p>행정구역은 통계청 SGIS 기반 <a href="https://github.com/vuski/admdongkor/tree/master/ver20261001" target="_blank" rel="noreferrer">행정동 경계</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>)를 사용했어요. 서울 신호등 좌표는 <a href="https://data.seoul.go.kr/dataList/OA-15546/S/1/datasetView.do" target="_blank" rel="noreferrer">서울 열린데이터광장</a> 자료와 대조했어요.</p>
+                <ul>{grid.roads.sources.map(source => (
+                  <li key={source.url + source.kind}>
+                    <a href={source.url} target="_blank" rel="noreferrer">{source.name}</a>
+                    <small>{source.date} · {source.kind === 'signal' ? '신호' : source.kind === 'traffic' ? '교통단속' : 'CCTV'} {source.added.toLocaleString('ko-KR')}곳 추가</small>
+                  </li>
+                ))}</ul>
+                <a href="./road-points.json" download>추가 시설 자료 내려받기</a>
+              </details>}
               <a href="https://photon.komoot.io/">Photon</a> ·{" "}
               <a href="https://routing.openstreetmap.de/about.html">
                 OSRM / FOSSGIS

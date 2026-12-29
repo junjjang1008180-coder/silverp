@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, useRef } from "react";
-import { meters } from "../lib/walk";
+import { meters, travelDistance } from "../lib/walk";
 import {
   ArrowUp,
   CornerUpLeft,
@@ -23,7 +23,7 @@ import {
   type Cue,
 } from "../lib/bearings";
 import type { Point } from "../lib/api-types";
-import { blockedLocationMessage, locationBlockedByPage, readFix } from "../lib/locationFix";
+import { blockedLocationMessage, followPosition, guidanceAccuracy, locationBlockedByPage } from "../lib/locationFix";
 import { rodi, turnHint } from "../lib/rodi";
 import "./gps.css";
 
@@ -79,7 +79,7 @@ export function usePosition(line?: Point[]) {
     const stages = new Map<number, number>();
     const cursor: TurnCursor = { passed: 0 };
     let ended = false, suspended = false, generation = 0;
-    let watch: number | undefined, timer: number | undefined, greeting: number | undefined;
+    let stopWatching: (() => void) | undefined, greeting: number | undefined;
     let lock: WakeLockSentinel | undefined;
     let removePermissionListener: (() => void) | undefined;
     function clear() {
@@ -87,10 +87,9 @@ export function usePosition(line?: Point[]) {
       removePermissionListener?.();
       removePermissionListener = undefined;
       cursor.passed = 0;
-      window.clearTimeout(timer);
       window.clearTimeout(greeting);
-      if (watch !== undefined) navigator.geolocation.clearWatch(watch);
-      watch = undefined;
+      stopWatching?.();
+      stopWatching = undefined;
       void lock?.release().catch(() => {});
       lock = undefined;
     }
@@ -139,58 +138,47 @@ export function usePosition(line?: Point[]) {
           removePermissionListener = () => permission.removeEventListener('change', onChange);
         }).catch(() => { /* Manual retry remains available. */ });
       }
-      function weak() {
+      function weak(accuracy?: number) {
         if (generation !== id) return;
+        returning = true;
         cursor.passed = 0;
+        resume();
         setFix(undefined);
         setCue(undefined);
-        setIssue("weak");
-        say("GPS 오차가 커요. 하늘이 보이는 곳에서 잠시 기다려 주세요.");
+        setIssue(accuracy ? "weak" : "retry");
+        say(accuracy
+          ? `GPS 오차가 약 ${Math.ceil(accuracy)}m예요. ${guidanceAccuracy}m 이내로 줄어들면 안내를 이어가요.`
+          : "GPS 신호를 다시 찾고 있어요. 위치가 확인되면 자동으로 안내를 이어가요.");
       }
       if (locationBlockedByPage()) return fail(true);
       void keepAwake(id);
-      timer = window.setTimeout(fail, 15000);
-      try {
-        const token = navigator.geolocation.watchPosition(position => {
-          if (generation !== id || document.hidden) return;
-          const pos = readFix(position);
-          if (!pos) return weak();
-          const { timestamp } = position;
-          const { point } = pos;
-          const age = Math.abs(Date.now() - timestamp);
-          window.clearTimeout(timer);
-          if (!anchor.current || meters(anchor.current.point, point) > 22) {
-            anchor.current = { point, time: timestamp };
-            check(false);
-          } else if (timestamp - anchor.current.time >= 180000) check(true);
-          const next = directions(path, pos, cursor);
-          setCue(next);
-          setHint(turnHint(next, stages));
-          setFix(pos);
-          say("");
-          if (next.kind === "arrived") {
-            end();
-            setIssue(undefined);
-            track(false);
-            return;
-          }
-          if (returning) {
-            returning = false;
-            setIssue("resumed");
-            greeting = window.setTimeout(() => setIssue(v => v === "resumed" ? undefined : v), 1800);
-          } else setIssue(v => v === "weak" ? undefined : v);
-          timer = window.setTimeout(() => {
-            if (generation !== id) return;
-            weak();
-            timer = window.setTimeout(fail, 15000);
-          }, 15000 - age);
-        }, e => {
-          if (e.code === 2) weak();
-          else fail(e.code === 1);
-        }, { maximumAge: 0, enableHighAccuracy: true, timeout: 15000 });
-        if (generation === id) watch = token;
-        else navigator.geolocation.clearWatch(token);
-      } catch { fail(); }
+      const dispose = followPosition((pos, timestamp) => {
+        if (generation !== id || document.hidden) return;
+        const { point } = pos;
+        if (!anchor.current || meters(anchor.current.point, point) > 22) {
+          anchor.current = { point, time: timestamp };
+          check(false);
+        } else if (timestamp - anchor.current.time >= 180000) check(true);
+        const next = directions(path, pos, cursor);
+        setCue(next);
+        setHint(turnHint(next, stages));
+        setFix(pos);
+        say("");
+        if (next.kind === "arrived") {
+          end();
+          setIssue(undefined);
+          track(false);
+          return;
+        }
+        if (returning) {
+          returning = false;
+          setIssue("resumed");
+          window.clearTimeout(greeting);
+          greeting = window.setTimeout(() => setIssue(v => v === "resumed" ? undefined : v), 1800);
+        }
+      }, weak, fail);
+      if (generation === id) stopWatching = dispose;
+      else dispose();
     }
     retry.current = () => listen(true);
     function hide() {
@@ -213,7 +201,7 @@ export function usePosition(line?: Point[]) {
       window.removeEventListener("pagehide", hide);
       window.removeEventListener("pageshow", visibility);
     };
-  }, [line, tracking, reset]);
+  }, [line, tracking, reset, resume]);
   const canRetry = tracking && (issue === "retry" || issue === "denied");
   const speech = cue?.kind === "arrived" ? rodi.arrived : issue === "denied" ? rodi.denied
     : cue?.kind === "off" ? rodi.off : cue?.kind === "reverse" ? rodi.reverse
@@ -279,7 +267,7 @@ function Turn({ cue }: { cue: Cue }) {
               : cue.kind === "arrived"
                 ? "GPS 종료"
                 : cue.kind === "straight"
-                  ? `약 ${cue.remaining}m 남음`
+                  ? `약 ${travelDistance(cue.remaining)} 남음`
                   : `약 ${cue.distance}m 앞`}
         </span>
       </div>
@@ -374,8 +362,8 @@ export function GuideControls({ gps, line }: { gps: GPS; line: Point[] }) {
   async function copyForPhone() {
     try {
       const token = encodeLine(line);
-      if (!decodeLine(token).length) {
-        note("이 경로는 워치에서 읽기 어려워요. 짧은 구간으로 나눠 주세요.");
+      if (!decodeLine(token, 'apple').length) {
+        note("아이폰 앱에 보내려면 구간을 더 짧게 나눠 주세요. 전체 경로는 아래 워치용 링크로 열 수 있어요.");
         return;
       }
       await navigator.clipboard.writeText(
@@ -388,8 +376,12 @@ export function GuideControls({ gps, line }: { gps: GPS; line: Point[] }) {
     }
   }
   async function send() {
-    const url =
-      location.origin + location.pathname + "#watch=" + encodeLine(line);
+    const token = encodeLine(line);
+    if (!decodeLine(token).length) {
+      note("워치용 링크를 만들 수 없어요. 구간을 나눠 주세요.");
+      return;
+    }
+    const url = location.origin + location.pathname + "#watch=" + token;
     try {
       if (navigator.share) {
         await navigator.share({ title: "로디로드 · 워치 길 안내", url });
@@ -445,7 +437,7 @@ export function GuideControls({ gps, line }: { gps: GPS; line: Point[] }) {
         <p>
           위치 오차 약 {Math.ceil(gps.fix.accuracy)}m
           {gps.cue && ["left", "right", "back"].includes(gps.cue.kind)
-            ? ` · 남은 거리 ${gps.cue.remaining}m`
+            ? ` · 남은 거리 ${travelDistance(gps.cue.remaining)}`
             : ""}
         </p>
       )}

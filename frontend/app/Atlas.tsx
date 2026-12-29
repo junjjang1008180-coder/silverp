@@ -15,9 +15,10 @@ import {
   Shield,
   Flame,
   Cctv,
+  Camera,
   Wifi,
 } from "lucide-react";
-import type { Map as LeafMap } from "leaflet";
+import type { Map as LeafMap, Marker } from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { detailMap } from "../lib/detailMap";
 import {
@@ -31,19 +32,27 @@ import { fromGeo, toGeo } from "./coordinates";
 import type { Fix } from "../lib/bearings";
 import type { Part } from "./Environment";
 import { time } from "./Compare";
-import { inBounds, type Grid } from "../lib/publicPoints";
+import { inBounds, thin, type Grid, type PublicPoint } from "../lib/publicPoints";
 
+const signalPath = 'M9 2h6a3 3 0 0 1 3 3v14a3 3 0 0 1-3 3H9a3 3 0 0 1-3-3V5a3 3 0 0 1 3-3ZM11 7h2M11 12h2M11 17h2';
+export function SignalIcon({size}: {size: number}) {
+  return <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d={signalPath} /></svg>;
+}
 const icons = {
+  signal: SignalIcon,
   cctv: Cctv,
+  traffic: Camera,
   wifi: Wifi,
   store: Store,
   police: Shield,
   fire_station: Flame,
 };
-const titles = { ...facilityNames, cctv: "CCTV", wifi: "무료 와이파이" };
+const titles = { ...facilityNames, cctv: "CCTV", wifi: "무료 와이파이", signal: "신호등", traffic: "무인교통단속 카메라" };
 type Layer = keyof typeof icons;
 const symbols = {
+  signal: signalPath,
   cctv: "M3 5h17l-3 9H6L3 5ZM18 11l3 1 1-4-3-1M11 14v4H4M4 15v6",
+  traffic: "M2 7h5l2-3h6l2 3h5v13H2ZM16 13a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z",
   wifi: "M2 8Q12 0 22 8M5 12Q12 6 19 12M8 16Q12 12 16 16M12 20v-1",
   store:
     "M3 9l2-5h14l2 5q0 5-4.5 2-4.5 3-9 0Q3 14 3 9ZM5 13v7h14v-7M10 20v-5h4v5",
@@ -65,6 +74,8 @@ type Props = {
   index: number;
   select: (n: number) => void;
   pick: (p: Point) => void;
+  ask?: Point;
+  answer: (stop: number | null) => void;
   locate: () => void;
   items: Facility[];
   locating: boolean;
@@ -83,6 +94,8 @@ export default function Atlas({
   index,
   select,
   pick,
+  ask,
+  answer,
   locate,
   items,
   locating,
@@ -92,9 +105,13 @@ export default function Atlas({
   const [view, set] = useState<{ L: typeof import("leaflet"); map: LeafMap }>();
   const [layers, toggle] = useState<Layer[]>([]);
   const [expanded, expand] = useState(false);
+  const [zoomOut, setZoomOut] = useState(false);
+  const [thinned, setThinned] = useState(false);
+  const pins = useRef(new Map<string, Marker>());
   const [failed, fail] = useState(false);
   const click = useEffectEvent(pick),
-    choose = useEffectEvent(select);
+    choose = useEffectEvent(select),
+    reply = useEffectEvent(answer);
   const fit = useCallback(() => {
     if (!view) return;
     const { map, L } = view;
@@ -106,14 +123,15 @@ export default function Atlas({
     const points = routes.length
       ? routes.flatMap((r) => r.geometry.coordinates.map(fromGeo))
       : stops.flatMap((s) => (s ? [fromGeo(s.point)] : []));
-    if (points.length > 1)
+    if (points.length > 1) {
+      const height = map.getSize().y;
       map.fitBounds(L.latLngBounds(points), {
-        paddingTopLeft: [47, Math.min(135, map.getSize().y * 0.46)],
-        paddingBottomRight: [67, 66],
+        paddingTopLeft: [47, Math.min(105, Math.max(55, height * 0.23))],
+        paddingBottomRight: [67, Math.min(66, height * 0.21)],
         maxZoom: 17,
         animate: false,
       });
-    else if (points.length) map.setView(points[0], 16, { animate: false });
+    } else if (points.length) map.setView(points[0], 16, { animate: false });
     else map.setView([34.974, 127.584], 15, { animate: false });
   }, [view, routes, stops, estimate]);
   const refit = useEffectEvent(() => {
@@ -124,13 +142,14 @@ export default function Atlas({
     let map: LeafMap | undefined,
       observer: ResizeObserver | undefined,
       off = false;
+    const shown = pins.current;
     import("leaflet")
       .then((L) => {
         if (off || !box.current) return;
         map = L.map(box.current, {
           zoomControl: false,
           zoomSnap: 0.25,
-          minZoom: 7,
+          minZoom: 4,
           maxZoom: 20,
           attributionControl: false,
           maxBounds: [
@@ -163,6 +182,7 @@ export default function Atlas({
       off = true;
       observer?.disconnect();
       map?.remove();
+      shown.clear();
     };
   }, []);
   useEffect(() => {
@@ -171,62 +191,62 @@ export default function Atlas({
   useEffect(() => {
     if (!view) return;
     const { L, map } = view,
-      group = L.layerGroup().addTo(map);
+      shown = pins.current;
     const render = () => {
-      group.clearLayers();
       const zoom = map.getZoom();
-      if (zoom < 13) return;
-      const bounds = map.getBounds(),
-        occupied: number[][] = [];
-      const extra =
-        grid && (layers.includes("cctv") || layers.includes("wifi"))
-          ? inBounds(
-              grid,
-              bounds.getWest(),
-              bounds.getSouth(),
-              bounds.getEast(),
-              bounds.getNorth(),
-            )
-          : [];
-      const visible = items.filter(([, x, y]) => bounds.contains([y, x]));
-      const gap = zoom < 15 ? 82 : zoom < 17 ? 57 : zoom < 19 ? 38 : 27;
-      for (const [kind, x, y, name] of [...visible, ...extra]) {
-        if (!layers.includes(kind) || !bounds.contains([y, x])) continue;
-        const p = map.latLngToContainerPoint([y, x]);
-        if (
-          occupied.some(
-            ([a, b]) => Math.abs(p.x - a) < gap && Math.abs(p.y - b) < gap,
-          )
-        )
-          continue;
-        occupied.push([p.x, p.y]);
+      const next = new Map<string, Facility | PublicPoint>();
+      let hidden = false;
+      setZoomOut(zoom < 13);
+      if (zoom >= 13 && layers.length) {
+        const gap = zoom < 15 ? 44 : zoom < 17 ? 36 : zoom < 18 ? 28 : 0;
+        // Look one gap past the edge so panning never changes the choice.
+        const pixels = map.getPixelBounds(), edge = L.point(gap + 30, gap + 30);
+        const bounds = L.latLngBounds(
+          map.unproject(pixels.min!.subtract(edge)), map.unproject(pixels.max!.add(edge)));
+        const nearby = [
+          ...items.filter(([kind, x, y]) => layers.includes(kind) && bounds.contains([y, x])),
+          ...(grid ? inBounds(grid, bounds.getWest(), bounds.getSouth(), bounds.getEast(), bounds.getNorth(), layers) : []),
+        ];
+        const chosen = thin(nearby, (x, y) => map.project([y, x], zoom), gap);
+        hidden = chosen.length < nearby.length;
+        for (const point of chosen) next.set(point.slice(0, 3).join(), point);
+      }
+      setThinned(hidden);
+      for (const [key, marker] of shown) if (!next.has(key)) {
+        marker.remove();
+        shown.delete(key);
+      }
+      for (const [key, [kind, x, y, name]] of next) {
+        if (shown.has(key)) continue;
         const label = document.createElement("span");
         const title =
-          kind === "cctv" || kind === "wifi"
+          kind === "cctv" || kind === "wifi" || kind === "signal"
             ? `${titles[kind]} · ${name}`
-            : name || titles[kind];
+            : kind === 'traffic' ? titles.traffic : name || titles[kind];
         label.textContent =
           title +
-          (kind === "wifi" ? " · 접속 가능 여부 미확인" : " · 운영 미확인");
-        L.marker([y, x], {
+            (kind === "wifi" ? " · 접속 가능 여부 미확인" : " · 작동·운영 여부 미확인");
+        const marker = L.marker([y, x], {
           title,
           alt: title,
           zIndexOffset: -500,
+          riseOnHover: true,
           icon: L.divIcon({
             className: `poi ${kind}`,
             iconSize: [27, 27],
-            html: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="${symbols[kind]}"/></svg>`,
+            html: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="${symbols[kind]}"/></svg>`,
           }),
         })
           .bindPopup(label)
-          .addTo(group);
+          .addTo(map);
+        marker.getElement()?.setAttribute('aria-label', title);
+        shown.set(key, marker);
       }
     };
     render();
     map.on("moveend", render);
     return () => {
       map.off("moveend", render);
-      group.remove();
     };
   }, [view, items, layers, grid]);
   useEffect(() => {
@@ -265,8 +285,8 @@ export default function Atlas({
         icon: L.divIcon({
           className: "timePin",
           html: `도보 ${time(current.duration_minutes * 60)}`,
-          iconSize: [119, 34],
-          iconAnchor: [59, 45],
+          iconSize: [current.duration_minutes >= 60 ? 150 : 119, 34],
+          iconAnchor: [current.duration_minutes >= 60 ? 75 : 59, 45],
         }),
       }).addTo(group);
     }
@@ -341,6 +361,35 @@ export default function Atlas({
     marker.on('dragend', () => { const point=toGeo(marker.getLatLng()); if(inKorea(point)) click(point); else marker.setLatLng(fromGeo(pin)); });
     return () => { group.remove(); };
   }, [view,estimate,pin]);
+  useEffect(() => {
+    if (!view || !ask) return;
+    const { L, map } = view;
+    const box = document.createElement('div');
+    box.setAttribute('role', 'group');
+    box.setAttribute('aria-label', '누른 지점으로 바꾸기');
+    const text = document.createElement('p');
+    text.textContent = '여기로 바꿀까요?';
+    box.append(text);
+    ['출발지로', '도착지로'].forEach((label, i) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = label;
+      button.onclick = () => reply(i);
+      box.append(button);
+    });
+    let open = true;
+    const popup = L.popup({ className: 'askPlace', autoPanPaddingTopLeft: [20, 130], autoPanPaddingBottomRight: [70, 20] })
+      .setLatLng(fromGeo(ask))
+      .setContent(box)
+      .on('remove', () => {
+        if (open) reply(null);
+      })
+      .openOn(map);
+    return () => {
+      open = false;
+      popup.remove();
+    };
+  }, [view, ask]);
   const centered = useRef(false);
   useEffect(() => {
     if (!tracking) centered.current = false;
@@ -378,7 +427,7 @@ export default function Atlas({
       <button className="layerMenu" aria-expanded={expanded} onClick={() => expand(!expanded)}>
         <Layers size={18}/>주변 시설{layers.length ? ` ${layers.length}` : ''}
       </button>
-      {expanded && <div className="layers">
+      {expanded && <div className="layers" role="group" aria-label="지도에 표시할 시설">
         {(Object.keys(icons) as Layer[]).map((k) => {
           const Icon = icons[k];
           return (
@@ -395,10 +444,12 @@ export default function Atlas({
                 )
               }
             >
-              <Icon size={16} />
+              <Icon size={16} aria-hidden="true" />
               {k === "wifi"
-                ? "와이파이"
-                : k === "police"
+                 ? "와이파이"
+                 : k === 'traffic'
+                   ? '교통단속'
+                 : k === "police"
                   ? "경찰"
                   : k === "fire_station"
                     ? "소방"
@@ -406,6 +457,8 @@ export default function Atlas({
             </button>
           );
         })}
+        {zoomOut && layers.length > 0 && <p role="status">지도를 확대하면 시설이 보여요.</p>}
+        {thinned && !zoomOut && <p role="status">가까운 시설은 일부만 보여요. 확대하면 모두 보여요.</p>}
       </div>}
       <div className="tools">
         <button

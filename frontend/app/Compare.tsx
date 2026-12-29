@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo, useRef } from "react";
 import { Sparkles, LampWallUp } from "lucide-react";
 import type { LightResult } from "../server/streetlights";
 import type { InputRoute, Point } from "../lib/api-types";
-import { meters, lineDistance } from "../lib/walk";
+import { corridorDistance, meters, supportsAnalysis, travelDistance } from "../lib/walk";
 import { routeCounts, type Grid } from "../lib/publicPoints";
 import type { Facility } from "../lib/national";
 import "./compare.css";
@@ -57,7 +57,9 @@ export function Conditions({
   pref,
   update,
   onFeedback,
+  effect,
 }: {
+  effect: string;
   pref: Pref;
   update: Controls["update"];
   text: string;
@@ -204,6 +206,7 @@ export function Conditions({
           ))}
         </select>
       </div>
+      <p className="effect" role="status">{effect}</p>
     </div>
   );
 }
@@ -215,11 +218,13 @@ export function useEvidence(
   const [edges, load] = useState<Edges>({});
   const [lighting, showLights] = useState<{
     routes: InputRoute[];
-    results: LightResult[] | null;
+    results: (LightResult | undefined)[] | null;
   }>();
   const [attempt, retry] = useState(0);
+  const detailed = useMemo(() => routes.map(supportsAnalysis), [routes]);
   useEffect(() => {
-    if (!routes.length) return;
+    const supported = routes.filter((_, i) => detailed[i]);
+    if (!supported.length) return;
     const abort = new AbortController();
     const timeout = setTimeout(() => abort.abort(), 15000);
     let active = true;
@@ -228,7 +233,7 @@ export function useEvidence(
       signal: abort.signal,
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(
-        routes.map((r) => ({
+        supported.map((r) => ({
           line: r.geometry.coordinates,
           distance: r.distance_m,
         })),
@@ -238,9 +243,12 @@ export function useEvidence(
       .then(async (response) => {
         if (!response.ok) throw Error();
         const results = await response.json();
-        if (!Array.isArray(results) || results.length !== routes.length)
+        if (!Array.isArray(results) || results.length !== supported.length)
           throw Error();
-        if (active) showLights({ routes, results });
+        if (active) {
+          let next = 0;
+          showLights({ routes, results: detailed.map(ok => ok ? results[next++] : undefined) });
+        }
       })
       .catch(() => {
         if (active) showLights({ routes, results: null });
@@ -251,59 +259,52 @@ export function useEvidence(
       clearTimeout(timeout);
       abort.abort();
     };
-  }, [routes, attempt]);
+  }, [routes, detailed, attempt]);
   useEffect(() => {
     fetch("./context.json")
       .then((r) => r.json())
       .then((d) => load(d.edges ?? {}))
       .catch(() => {});
   }, []);
+  const surroundings = useMemo(() => routes.map(({ geometry }) => {
+    const distance = corridorDistance(geometry.coordinates, 100);
+    return items.filter(([, x, y]) => distance([x, y]) <= 100);
+  }), [routes, items]);
+  const counts = useMemo(() => routes.map(r =>
+    grid ? routeCounts(grid, r.geometry.coordinates) : null), [routes, grid]);
   const rows = useMemo(
     () =>
       routes.map((r, i) => {
-        const line = r.geometry.coordinates,
-          x = line.map((p) => p[0]),
-          y = line.map((p) => p[1]),
-          w = Math.min(...x) - 0.002,
-          e = Math.max(...x) + 0.002,
-          s = Math.min(...y) - 0.002,
-          n = Math.max(...y) + 0.002;
+        const line = r.geometry.coordinates;
         let sidewalk = 0,
-          completeSidewalk = true;
-        for (let j = 1; j < line.length; j++)
+          completeSidewalk = detailed[i];
+        for (let j = 1; detailed[i] && j < line.length; j++)
           if (tags(edges, line[j - 1], line[j]).includes("sidewalk"))
             sidewalk += meters(line[j - 1], line[j]);
           else if (meters(line[j - 1], line[j]) > 0) completeSidewalk = false;
-        const help = items.length
-          ? items.filter(
-              ([, a, b]) =>
-                a >= w &&
-                a <= e &&
-                b >= s &&
-                b <= n &&
-                lineDistance([a, b], line) <= 100,
-            ).length
-          : null;
         return {
           i,
+          detailed: detailed[i],
           seconds: r.duration_minutes * 60,
           d: Math.round(r.distance_m),
           sidewalk: Math.round(sidewalk) || null,
           completeSidewalk,
-          help,
-          security: grid ? routeCounts(grid, line).security : null,
+          help: items.length ? surroundings[i].length : null,
+          security: grid?.base ? counts[i]?.security ?? null : null,
         };
       }),
-    [routes, items, grid, edges],
+    [routes, detailed, items.length, surroundings, counts, grid, edges],
   );
   const results = lighting?.routes === routes ? lighting.results : undefined;
   const measured = rows.map((r, i) => ({
     ...r,
     lamp: results?.[i],
-    light: results?.[i].coverage === "full" ? results[i].density : null,
+    light: results?.[i]?.coverage === "full" ? results[i].density : null,
   }));
   return {
     rows: measured,
+    surroundings,
+    counts,
     edges,
     lightError: results === null,
     retryLights: () => {
@@ -333,11 +334,14 @@ function Lighting({
         <span>100m당 개수</span>
       </div>
       <div aria-live="polite">
-        {failed ? (
+        {rows.some(r => !r.detailed) && <p>
+          {rows.filter(r => !r.detailed).map(r => `${r.i + 1}번`).join('·')} 길은 야간 조명 분석 범위를 넘어요. 100km 이내의 짧은 구간으로 나눠서 확인해 주세요.
+        </p>}
+        {!rows.some(r => r.detailed) ? null : failed ? (
           <p>
             야간 조명 정보를 불러오지 못했어요. <button onClick={retry}>다시 조회</button>
           </p>
-        ) : !rows[0]?.lamp ? (
+        ) : !rows.some(r => r.lamp) ? (
           <p>경로 양쪽 30m를 확인하고 있어요…</p>
         ) : (
           rows.map(
@@ -424,10 +428,46 @@ function Lighting({
 const fmt = (v: number | null, u: string) => (v === null ? "정보 없음" : v + u);
 export function time(sec: number) {
   const s = Math.round(sec);
+  if (s >= 3600) {
+    const minutes = Math.round(s / 60);
+    return `${Math.floor(minutes / 60)}시간` + (minutes % 60 ? ` ${minutes % 60}분` : '');
+  }
   return (
     (s >= 60 ? Math.floor(s / 60) + "분 " : "") +
       (s % 60 ? (s % 60) + "초" : "") || "0초"
   );
+}
+// What the chosen condition will do, before any route exists.
+export function describe({ priority, minutes }: Pref) {
+  if (priority === "speed") return "길을 찾으면 가장 빨리 도착하는 길을 추천해요. 빠른 길 우선에서는 우회 시간을 쓰지 않아요.";
+  if (!minutes) return `우회 없이를 고르면 가장 빠른 길만 추천해요. ${labels[priority]} 조건을 반영하려면 우회 시간을 늘려 주세요.`;
+  const best = {
+    sidewalk: "인도 표시가 가장 긴 길",
+    help: "100m 안에 편의점·경찰·소방 시설이 가장 많은 길",
+    security: "100m 안에 생활방범 CCTV가 가장 많은 길",
+    light: "100m당 등록된 조명이 가장 많은 길",
+  }[priority];
+  return `길을 찾으면 가장 빠른 길보다 최대 ${minutes}분 더 걸리는 길까지 비교해서, ${best}을 추천해요.`;
+}
+// The chosen condition's value for one candidate, shown on its card.
+export function criterion(r: Row, { priority, minutes }: Pref, fastest: number, pending: boolean) {
+  const extra = r.seconds - fastest;
+  const value =
+    priority === "speed"
+      ? ""
+      : priority === "sidewalk"
+        ? r.sidewalk === null ? "인도 정보 없음" : `인도 표시 ${r.sidewalk.toLocaleString("ko-KR")}m`
+        : priority === "help"
+          ? r.help === null ? "도움 시설 자료 없음" : `도움 시설 ${r.help}곳`
+          : priority === "security"
+            ? r.security === null ? "CCTV 자료 없음" : `생활방범 CCTV ${r.security}곳`
+            : r.light !== null
+              ? `조명 100m당 ${density(r.light)}개`
+              : pending && r.detailed ? "조명 확인 중" : r.lamp?.coverage === "partial" ? "조명 자료 일부" : "조명 자료 없음";
+  const late = Math.round(extra) > 0
+    ? `+${time(extra)}${priority !== "speed" && extra > minutes * 60 ? " · 허용 시간 초과" : ""}`
+    : "";
+  return [value, late].filter(Boolean).join(" · ");
 }
 export function recommend(
   rows: Row[],
@@ -457,25 +497,35 @@ export function recommend(
     } = personalize(eligible, pref.priority, model, enabled, specific.score),
     delta = Math.round(mine.seconds) - Math.round(fast.seconds);
   const priority = pref.priority;
+  const measure = (r: Row) => (priority === "speed" ? null : r[priority]);
+  const amount =
+    measure(mine) === null
+      ? null
+      : priority === "light"
+        ? `100m당 등록된 조명이 ${density(mine.light!)}개로`
+        : priority === "sidewalk"
+          ? `인도 표시가 ${mine.sidewalk!.toLocaleString("ko-KR")}m로`
+          : `${priority === "help" ? "도움 시설이" : "생활방범 CCTV가"} ${measure(mine)}곳으로`;
+  // Say a tie is a tie: "0곳으로 가장 많아요" reads as if the setting did something.
+  const same = allowed.length > 1 && amount !== null && allowed.every((r) => measure(r) === measure(mine));
   const reason =
     rows.length === 1
       ? "찾을 수 있는 도보 경로가 하나예요."
-      : allowed.length === 1
-        ? "허용 시간 안에 갈 수 있는 유일한 길이에요."
-        : priority === "speed"
-          ? "가장 빨리 도착하는 길이에요."
-          : priority === "light" && mine.light !== null
-            ? `100m당 등록된 조명이 ${density(mine.light)}개로 가장 많아요.`
-            : priority === "sidewalk" && mine.sidewalk !== null
-              ? `인도 표시가 ${mine.sidewalk}m로 가장 길어요.`
-              : (priority === "help" || priority === "security") &&
-                  mine[priority] !== null
-                ? `${priority === "help" ? "도움 시설이" : "생활방범 CCTV가"} ${mine[priority]}곳으로 가장 많아요.`
-                : mine === fast
-                  ? `${priority === "sidewalk" ? "인도" : priority === "light" ? "야간 조명" : labels[priority]} 정보가 부족해 가장 빠른 길을 추천해요.`
-                  : keys.length && baseline !== mine
-                    ? "이전에 평가한 길의 선호를 반영했어요."
-                    : "시간대와 확인된 주변 정보를 반영했어요.";
+      : priority === "speed"
+        ? "가장 빨리 도착하는 길이에요."
+        : allowed.length === 1
+          ? pref.minutes
+            ? `다른 길은 ${time(sorted[1].seconds - fast.seconds)} 이상 더 걸려서 최대 +${pref.minutes}분 안에 들지 않아요.`
+            : "우회 없이 가는 조건이라 가장 빠른 길만 추천해요."
+          : same
+            ? `비교한 길 ${allowed.length}개 모두 ${amount} 같아요. ${mine === fast ? "그중 가장 빠른 길이에요." : "시간대와 확인된 주변 정보로 골랐어요."}`
+            : amount
+              ? `${amount} 가장 ${priority === "sidewalk" ? "길어요" : "많아요"}.`
+              : mine === fast
+                ? `${priority === "sidewalk" ? "인도" : priority === "light" ? "야간 조명" : labels[priority]} 정보가 부족해 가장 빠른 길을 추천해요.`
+                : keys.length && baseline !== mine
+                  ? "이전에 평가한 길의 선호를 반영했어요."
+                  : "시간대와 확인된 주변 정보를 반영했어요.";
   return { fast, allowed, common, env, mine, keys, baseline, delta, reason };
 }
 export function Compare({
@@ -526,7 +576,8 @@ export function Compare({
     if (result.id === id && result.text === "비교 중…") return;
     set({ id, text: "비교 중…" });
     try {
-      const { focus } = await ask(data);
+      // Long walks exceed the numeric range of the short-trip explanation service.
+      const { focus } = rows.every(r => r.detailed) ? await ask(data) : { focus: 'time' };
       // The model can select a trade-off, never supply figures or prose.
       const say = rodi.explain;
       const key = pref.priority;
@@ -612,7 +663,7 @@ export function Compare({
           <p>
             빠른 길 → 내 조건
             <br />
-            거리 {fast.d}m → {mine.d}m · 인도 {fmt(fast.sidewalk, "m")} →{" "}
+            거리 {travelDistance(fast.d)} → {travelDistance(mine.d)} · 인도 {fmt(fast.sidewalk, "m")} →{" "}
             {fmt(mine.sidewalk, "m")}
             <br />
             생활방범 CCTV {fmt(fast.security, "곳")} →{" "}
@@ -646,7 +697,7 @@ export function Compare({
             {rows.map((r) => (
               <tr key={r.i}>
                 <th>{r.i + 1}번</th>
-                <td>{r.d}m</td>
+                <td>{travelDistance(r.d)}</td>
                 <td>{fmt(r.sidewalk, "m")}</td>
                 <td>{fmt(r.security, "곳")}</td>
                 <td>{fmt(r.help, "곳")}</td>

@@ -288,7 +288,7 @@ export function detailMap(
 ) {
   const layer = L.gridLayer({
     tileSize: 512,
-    minZoom: 7,
+    minZoom: 4,
     maxZoom: 20,
     keepBuffer: 1,
     updateWhenIdle: true,

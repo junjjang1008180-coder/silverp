@@ -1,5 +1,5 @@
 import type { Pref } from '../app/Compare';
-import { inKorea, type Place } from './national';
+import { deviceLocation, inKorea, type Place } from './national';
 
 export const initialPref: Pref = {priority:'sidewalk', minutes:3};
 export const tabKey = 'ongil.planner.v1';
@@ -10,6 +10,9 @@ export type Planner = {
   sentence: string;
   pref: Pref;
 };
+export function reusablePoints(points: Planner['points']) {
+  return points.map(p => deviceLocation(p) ? null : p);
+}
 export function restorePlanner(): Planner {
   const empty = {points:[null,null], drafts:[null,null], sentence:'', pref:initialPref};
   try {
@@ -20,6 +23,6 @@ export function restorePlanner(): Planner {
       !data.points.every(p => p === null || (typeof p.name === 'string' && inKorea(p.point))) ||
       !['sidewalk','speed','security','help','light'].includes(data.pref.priority) ||
       !Number.isInteger(data.pref.minutes) || data.pref.minutes < 0 || data.pref.minutes > 10) return empty;
-    return data;
+    return { ...data, points: reusablePoints(data.points) };
   } catch { return empty; }
 }

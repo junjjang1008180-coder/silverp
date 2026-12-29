@@ -15,7 +15,7 @@ import { Mascot, Speech } from "./Mascot";
 import { rodi } from "../lib/rodi";
 import { WatchPage } from "./GpsGuide";
 import type { Place } from "../lib/national";
-import { restorePlanner, tabKey } from "../lib/planner";
+import { restorePlanner, reusablePoints, tabKey } from "../lib/planner";
 import type {Pref} from './Compare';
 import SurveyPanel, { Scale } from "./SurveyPanel";
 import { Cards, SegmentMap } from "./SegmentMap";
@@ -130,7 +130,7 @@ export default function Home() {
     guidance(selected).canNavigate &&
     !analysis?.blocked;
   useEffect(() => {
-    try { sessionStorage.setItem(tabKey, JSON.stringify({points,drafts,sentence,pref})); }
+    try { sessionStorage.setItem(tabKey, JSON.stringify({points:reusablePoints(points),drafts,sentence,pref})); }
     catch { /* Storage may be unavailable; the open tab still works. */ }
   }, [points,drafts,sentence,pref]);
   function reset() {

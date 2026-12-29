@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "lint": "eslint app lib --max-warnings=0",
-    "test": "node --experimental-strip-types --test coordinates.test.mjs walk.test.mjs learning.test.mjs",
+    "test": "node --experimental-strip-types --test coordinates.test.mjs walk.test.mjs learning.test.mjs points.test.mjs",
     "dev": "next dev -H 0.0.0.0",
     "typecheck": "tsc --noEmit",
     "build": "next build --webpack",

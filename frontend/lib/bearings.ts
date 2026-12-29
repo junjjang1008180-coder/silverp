@@ -1,5 +1,5 @@
 import type { Point } from "./api-types";
-import { meters, validPoint } from "./walk";
+import { meters, nationalLimits, validPoint } from "./walk";
 
 export type Fix = { point: Point; accuracy: number; heading: number | null };
 export type Cue = {
@@ -33,13 +33,21 @@ export function encodeLine(line: Point[]) {
       }
       bytes.push(u);
     });
-  return btoa(String.fromCharCode(...bytes))
+  let raw = '';
+  for (let i = 0; i < bytes.length; i += 8192)
+    raw += String.fromCharCode(...bytes.slice(i, i + 8192));
+  return btoa(raw)
     .replaceAll("+", "-")
     .replaceAll("/", "_")
     .replace(/=+$/, "");
 }
-export function decodeLine(token: string): Point[] {
-  if (!/^[A-Za-z0-9_-]{4,32000}$/.test(token)) return [];
+export function decodeLine(token: string, target: 'browser' | 'apple' = 'browser'): Point[] {
+  // The installed Apple app still enforces the original link limits. A pair of
+  // coordinates uses at most 8 bytes before base64 encoding.
+  const apple = target === 'apple';
+  const maxPoints = apple ? 2500 : nationalLimits.points;
+  const maxChars = apple ? 32000 : Math.ceil(maxPoints * 8 / 3) * 4;
+  if (token.length < 4 || token.length > maxChars || !/^[A-Za-z0-9_-]+$/.test(token)) return [];
   try {
     const bytes = atob(token.replaceAll("-", "+").replaceAll("_", "/"));
     let at = 0,
@@ -61,11 +69,11 @@ export function decodeLine(token: string): Point[] {
       x += next();
       y += next();
       const p: Point = [x / 1e5, y / 1e5];
-      if (!inside(p) || line.length >= 2500) return [];
+      if (!inside(p) || line.length >= maxPoints) return [];
       if (line.length) total += meters(line[line.length - 1], p);
       line.push(p);
     }
-    return total > 5 && total < 102000 ? line : [];
+    return total > 5 && total < (apple ? 102000 : nationalLimits.meters * 1.02) ? line : [];
   } catch {
     return [];
   }

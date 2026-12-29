@@ -4,6 +4,7 @@ import { rodi, turnHint } from "../lib/rodi";
 import { directions, type Fix } from "../lib/bearings";
 import type { Point } from "../lib/api-types";
 import { splitLine } from "../lib/sections";
+import { nationalLimits, travelDistance } from "../lib/walk";
 import { tags } from "./Compare";
 import { icons } from "./GpsGuide";
 
@@ -15,12 +16,12 @@ export function Replay({
 }: {
   line: Point[];
   edges: Record<string, string[]>;
-  lamps: (number | null)[] | null | undefined;
+  lamps: (number | null)[] | 'unsupported' | null | undefined;
   move: (p?: Fix) => void;
 }) {
   const [at, seek] = useState(-1),
     [playing, play] = useState(false);
-  const { pieces, total } = useMemo(() => splitLine(line), [line]);
+  const { pieces, total } = useMemo(() => splitLine(line, nationalLimits.meters * 1.05 + 1), [line]);
   const fix = useMemo(() => {
     const value = total * (Math.max(at, 0) / 100);
     const piece = pieces.find((p) => value < p.end) ?? pieces.at(-1)!;
@@ -35,7 +36,7 @@ export function Replay({
       part,
     };
   }, [at, pieces, total, line]);
-  const cue = directions(line, fix);
+  const cue = useMemo(() => directions(line, fix), [line, fix]);
   const hint = turnHint(cue);
   useEffect(() => {
     if (!playing || at >= 100) return;
@@ -56,9 +57,9 @@ export function Replay({
   const active = at >= 0;
   const arrived = active && (cue.remaining === 0 || at >= 100);
   const speech = arrived ? rodi.arrived : !playing ? rodi.pause : hint.text;
-  const count = lamps?.[fix.part];
+  const count = Array.isArray(lamps) ? lamps[fix.part] : undefined;
   const lighting =
-    lamps === null
+    lamps === 'unsupported' ? '야간 조명 분석 범위 밖' : lamps === null
       ? "야간 조명 자료 조회 실패"
       : lamps === undefined
         ? "야간 조명 자료 조회 중"
@@ -118,7 +119,7 @@ export function Replay({
                     : ""}
                 </b>
                 <br />
-                모의 이동 · {cue.remaining}m 남음
+                모의 이동 · {travelDistance(cue.remaining)} 남음
               </div>
             </div>
           </div>

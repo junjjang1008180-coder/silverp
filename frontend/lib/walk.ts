@@ -1,6 +1,16 @@
 import Queue from "tinyqueue";
 import type { InputRoute, Point, Segment } from "./api-types";
 
+// Imported routes and detailed analysis still use the original server contract.
+const analysisLimits = { points: 2500, meters: 100_000, minutes: 1440 };
+export const nationalLimits = { points: 60_000, meters: 1_200_000, minutes: 14 * 1440 };
+
+export function travelDistance(m: number) {
+  return m >= 10_000
+    ? `${(m / 1000).toLocaleString('ko-KR', { maximumFractionDigits: 1 })}km`
+    : `${Math.round(m).toLocaleString('ko-KR')}m`;
+}
+
 export function meters(a: Point, b: Point) {
   const d = Math.PI / 180;
   return (
@@ -37,6 +47,35 @@ export function lineDistance(point: Point, line: Point[]) {
   }
   return best;
 }
+// Index contiguous windows, not just vertices. Even a point halfway along a
+// long straight edge must pass the same point-to-segment test as a short walk.
+export function corridorDistance(line: Point[], radius: number) {
+  const padY = radius / 111195;
+  type Node = {
+    west: number; south: number; east: number; north: number;
+    children?: [Node, Node]; points?: Point[];
+  };
+  function build(lo: number, hi: number): Node {
+    if (hi - lo <= 16) {
+      const points = line.slice(lo, hi + 1);
+      const x = points.map(p => p[0]), y = points.map(p => p[1]);
+      return { west: Math.min(...x), east: Math.max(...x), south: Math.min(...y), north: Math.max(...y), points };
+    }
+    const mid = (lo + hi) >> 1;
+    const l = build(lo, mid), r = build(mid, hi);
+    return { west: Math.min(l.west, r.west), east: Math.max(l.east, r.east),
+      south: Math.min(l.south, r.south), north: Math.max(l.north, r.north), children: [l, r] };
+  }
+  const root = build(0, line.length - 1);
+  function distance(node: Node, p: Point, padX: number): number {
+    if (p[1] < node.south - padY || p[1] > node.north + padY ||
+        p[0] < node.west - padX || p[0] > node.east + padX) return Infinity;
+    if (node.points) return lineDistance(p, node.points);
+    const [l, r] = node.children!;
+    return Math.min(distance(l, p, padX), distance(r, p, padX));
+  }
+  return (p: Point) => distance(root, p, padY / Math.cos(p[1] * Math.PI / 180));
+}
 export function near(segments: Segment[], point: Point, seen: Set<string>) {
   return segments.filter((s) => {
     if (
@@ -57,7 +96,17 @@ export function validPoint(p: unknown): p is Point {
     Math.abs(p[1]) <= 90
   );
 }
-export function checkRoutes(routes: InputRoute[], allowSingle = false) {
+function pathLength(line: Point[]) {
+  let total = 0;
+  for (let i = 1; i < line.length; i++) total += meters(line[i - 1], line[i]);
+  return total;
+}
+export function supportsAnalysis(r: InputRoute) {
+  return r.geometry.coordinates.length <= analysisLimits.points &&
+    r.distance_m <= analysisLimits.meters && r.duration_minutes <= analysisLimits.minutes &&
+    pathLength(r.geometry.coordinates) <= analysisLimits.meters;
+}
+export function checkRoutes(routes: InputRoute[], allowSingle = false, limits = analysisLimits) {
   if (!Array.isArray(routes) || !routes.length)
     throw Error("연결된 도보 경로를 찾지 못했어요. 지점을 바꿔 주세요.");
   if (!allowSingle && routes.length === 1)
@@ -73,19 +122,19 @@ export function checkRoutes(routes: InputRoute[], allowSingle = false) {
       r.geometry?.type !== "LineString" ||
       !Array.isArray(line) ||
       line.length < 2 ||
-      line.length > 2500 ||
+      line.length > limits.points ||
       !line.every(validPoint)
     )
       throw Error("경로 이름과 좌표 순서(경도, 위도)를 확인해 주세요.");
     ids.add(r.route_id);
-    const length = line.slice(1).reduce((s, p, i) => s + meters(line[i], p), 0);
+    const length = pathLength(line);
     if (
       ![r.duration_minutes, r.distance_m].every(
         (v) => Number.isFinite(v) && v > 0,
       ) ||
-      r.duration_minutes > 1440 ||
+      r.duration_minutes > limits.minutes ||
       length <= 0 ||
-      length > 100000 ||
+      length > limits.meters ||
       Math.abs(r.distance_m - length) > Math.max(3, length * 0.05)
     )
       throw Error("경로 거리(미터)와 시간(분)을 확인해 주세요.");
@@ -96,10 +145,9 @@ export function checkRoutes(routes: InputRoute[], allowSingle = false) {
         meters(line.at(-1)!, ref.at(-1)!) > 15
       )
         throw Error("출발지와 도착지가 같은 길만 비교할 수 있어요.");
-      if (
-        line.every((p) => lineDistance(p, ref) < 2) &&
-        ref.every((p) => lineDistance(p, line) < 2)
-      )
+      const distanceToRef = corridorDistance(ref, 2);
+      const distanceToLine = corridorDistance(line, 2);
+      if (line.every(p => distanceToRef(p) < 2) && ref.every(p => distanceToLine(p) < 2))
         throw Error("같은 길이 중복되어 비교할 수 없어요.");
     }
   }
@@ -126,7 +174,7 @@ export function readRoutes(text: string) {
   );
 }
 export type Graph = { nodes: Point[]; edges: [number, number, number][] };
-export function walk({ nodes, edges }: Graph, from: Point, to: Point) {
+export function walk({ nodes, edges }: Graph, from: Point, to: Point, allowSingle = false) {
   const links: [number, number, number][][] = nodes.map(() => []);
   edges.forEach(([a, b, d], i) => {
     const length = meters(nodes[a], nodes[b]);
@@ -194,5 +242,5 @@ export function walk({ nodes, edges }: Graph, from: Point, to: Point) {
       geometry: { type: "LineString", coordinates: coords.reverse() },
     });
   }
-  return checkRoutes(results);
+  return checkRoutes(results, allowSingle);
 }

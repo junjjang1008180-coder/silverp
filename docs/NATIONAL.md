@@ -18,6 +18,12 @@
 - [Geofabrik 한국](https://download.geofabrik.de/asia/south-korea.html) 2026-12-23 UTC. frontend/extract_national.py 상단 명령으로 재생성. 접근금지·사유 제외 점 객체: 편의점 15,830, 경찰 2,036, 소방 397, 이름이 있는 철도역 1,307. 등록 점 수이며 공식 시설 총계가 아니다. 면 객체·미등록 시설 누락 가능. 마커는 겹치면 일부 생략, 경로별 집계는 표시와 별개로 100m 직선거리. 운영·접근·안전 여부 미검증.
 - [Photon](https://github.com/komoot/photon#demo-server)은 검색 제출 시에만 검색어를, [OSRM/FOSSGIS](https://routing.openstreetmap.de/about.html)는 전국 길찾기 시 두 지점을 받는다. 소규모 시험용, 지속 가용성 보장 없음. 길찾기를 브라우저에서 초당 한 번 이하로 제한했다. 다중 사용자 확대 전 서비스 전체 요청량을 통제할 운영용 제공처 필요. 자주 쓰는 서울 예시는 사전 조회 경로를 표시하고 버튼으로 다시 조회한다. GPS 원본 궤적 저장 없음.
 
+## 추가 시설 자료 (12월 28일)
+
+신호 139,957곳, 추가 CCTV 15,219곳, 무인교통단속 카메라 41,269곳. 출처별 이름·기준일·추가 수는 frontend/public/road-points.json의 sources와 화면의 추가 시설 자료와 출처에 있다. 신고된 시군구 경계 밖 좌표는 제외하고, 같은 분류의 동일 좌표는 한 곳으로 센다. 다른 자료의 기존 지점과 3m 이내인 후보는 보류했다. 전국 전수가 아니며 작동 여부는 확인하지 않았다. 위험 가중치에는 미반영이다. 재생성은 frontend/import_road_points.py와 원본 스냅샷이 필요하다. 원본은 저장소에 없다.
+
+역·정류장 이름 보강은 frontend/extract_place_labels.py와 위 Geofabrik 자료로 만든다.
+
 ## 첨부한 8개 자료 확인
 
 1. [전국 CCTV 표준데이터](https://www.data.go.kr/data/15013094/standard.do) — 사용 제한 없음. 제공처 파일 링크가 HTTP 403을 반환해 좌표 및 설치 목적 검증 불가. 기존 광양시 주소 집계를 좌표로 대체하지 않았다.

@@ -8,7 +8,7 @@ export type Piece = {
   edge: number;
 };
 // Both the server and the map cut at the same cumulative path distances.
-export function splitLine(line: Point[]) {
+export function splitLine(line: Point[], maxMeters = 105001) {
   const pieces: Piece[] = [];
   let total = 0;
   for (let i = 1; i < line.length; i++) {
@@ -20,7 +20,7 @@ export function splitLine(line: Point[]) {
       111195 * Math.hypot(dx * Math.cos(((a[1] + b[1]) * Math.PI) / 360), dy);
     if (!length) continue;
     const end = total + length;
-    if (end > 105001) throw new RangeError();
+    if (end > maxMeters) throw new RangeError();
     let start = total,
       from = a;
     while (start < end) {

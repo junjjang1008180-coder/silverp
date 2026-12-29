@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { Star, ChevronDown } from "lucide-react";
-import { inKorea, type Place } from "../lib/national";
+import { deviceLocation, inKorea, type Place } from "../lib/national";
 import type { Point } from "../lib/api-types";
 
 type Entry = { name: string; points: Point[] };
@@ -87,13 +87,14 @@ export function Bookmarks({
         이 브라우저에만 이름과 지점 좌표를 저장해요. 같은 브라우저를 쓰는 사람도
         볼 수 있어요.
       </p>
+      {ready && stops.some(deviceLocation) && <p>현재 위치는 저장하지 않아요. 저장할 지점을 검색하거나 지도에서 골라 주세요.</p>}
       {ready && stops.some(p => !p) && <p>저장할 장소를 먼저 선택해 주세요. 코스는 출발지와 도착지가 모두 필요해요.</p>}
       {ready && (
         <div>
           {["출발지 저장", "도착지 저장", "코스 저장"].map((label, i) => (
             <button
               key={i}
-              disabled={options[i].some((p) => !p)}
+              disabled={options[i].some((p) => !p || deviceLocation(p))}
               onClick={() =>
                 start(-1 - i, options[i].map((p) => p?.name).join(" → "))
               }
@@ -115,7 +116,7 @@ export function Bookmarks({
             const next = entries.slice();
             if (edit < 0) {
               const places = options[-1 - edit];
-              if (places.some((p) => !p)) return;
+              if (places.some((p) => !p || deviceLocation(p))) return;
               next.unshift({
                 name: title,
                 points: places.map((p) => p!.point),
